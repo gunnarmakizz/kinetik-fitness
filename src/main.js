@@ -87,6 +87,28 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   }
 }
 
+// Local-timezone YYYY-MM-DD key so late-night logs land on the right day
+const dayKey = (d = new Date()) => new Date(d).toLocaleDateString('en-CA');
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function confirmTap(btn) {
+  if (btn.dataset.armed) {
+    delete btn.dataset.armed;
+    btn.textContent = btn.dataset.label;
+    return true;
+  }
+  btn.dataset.armed = '1';
+  btn.dataset.label = btn.textContent.trim();
+  btn.textContent = 'Tap again';
+  setTimeout(() => {
+    if (btn.dataset.armed) {
+      delete btn.dataset.armed;
+      btn.textContent = btn.dataset.label;
+    }
+  }, 3000);
+  return false;
+}
+
 // App State (personal data is strictly synced from Firestore when authenticated)
 const state = {
   user: null,
@@ -100,7 +122,7 @@ const state = {
   customRoutines: [],
   workouts: [],
   nutritionLogs: [],
-  selectedDay: new Date().toISOString().slice(0, 10),
+  selectedDay: dayKey(),
   settings: {
     bodyWeightLb: 175,
     macroGoal: 'maintain',
@@ -286,7 +308,7 @@ function getReadinessInfo() {
   const { sleep, energy, soreness } = state.readiness;
   const sum = sleep + energy + soreness;
   const score = Math.round(((sum - 3) / 6) * 58 + 40);
-  if (score >= 76) return { score, mode: 'Push Day', color: 'var(--success)', factor: 1.0, addInc: true, delta: `+2.5–5 ${state.unit} target`, note: 'Recovery looks strong — nudge top sets up slightly or add 1 rep.' };
+  if (score >= 76) return { score, mode: 'Push Day', color: 'var(--success)', factor: 1.0, addInc: true, delta: state.unit === 'kg' ? '+1–2.5 kg target' : '+2.5–5 lb target', note: 'Recovery looks strong — nudge top sets up slightly or add 1 rep.' };
   if (score >= 56) return { score, mode: 'Steady Day', color: 'var(--primary)', factor: 1.0, addInc: false, delta: 'Match baseline', note: 'Maintain your baseline weights with crisp technique (1–2 RIR).' };
   return { score, mode: 'Recovery Day', color: 'var(--warning)', factor: 0.9, addInc: false, delta: '-10% load · -1 set', note: 'Dialing intensity down today keeps momentum alive without overtraining.' };
 }
@@ -402,8 +424,8 @@ function renderToday() {
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(now.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    const trained = state.workouts.some((h) => String(h.date).slice(0, 10) === key);
+    const key = dayKey(d);
+    const trained = state.workouts.some((h) => dayKey(h.date) === key);
     const el = document.createElement('div');
     el.className = `day-dot${trained ? ' done' : ''}`;
     el.textContent = dayNames[d.getDay()];
@@ -446,7 +468,7 @@ function renderToday() {
   }).join('');
 
   // Nutrition snapshot
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = dayKey();
   const meals = state.nutritionLogs.filter((m) => m.day === todayKey);
   const totCal = meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
   const totP = meals.reduce((s, m) => s + (Number(m.protein) || 0), 0);
@@ -473,7 +495,7 @@ function renderToday() {
         ? (h.exercises || []).reduce((s, e) => s + (e.sets || []).reduce((s2, st) => s2 + st.w * st.r, 0), 0)
         : 0;
       return `<div>
-        <div><strong>${h.name}</strong><div class="muted">${when} · ${Math.round((h.durationSec || 0) / 60)} min</div></div>
+        <div><strong>${esc(h.name)}</strong><div class="muted">${when} · ${Math.round((h.durationSec || 0) / 60)} min</div></div>
         <span class="badge tabular">${h.type === 'strength' ? `${Math.round(fmtWeight(vol)).toLocaleString()} ${state.unit}` : 'Cardio'}</span>
       </div>`;
     }).join('');
@@ -572,9 +594,12 @@ function startRestTimer(seconds) {
   if (restRemaining <= 0) restRemaining = 90;
   clearInterval(restTick);
   restRunning = true;
+  let endsAt = Date.now() + restRemaining * 1000;
+  let shown = restRemaining;
   updateRestUI();
   restTick = setInterval(() => {
-    restRemaining--;
+    endsAt += (restRemaining - shown) * 1000; // account for +/-15s taps
+    restRemaining = shown = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
     if (restRemaining <= 0) {
       restRemaining = 0;
       restRunning = false;
@@ -583,7 +608,7 @@ function startRestTimer(seconds) {
       showToast('Rest complete — next set!');
     }
     updateRestUI();
-  }, 1000);
+  }, 500);
 }
 
 function pauseRestTimer() {
@@ -639,11 +664,28 @@ function updateSessionMetrics() {
   document.getElementById('session-sets-count').textContent = `${doneSets} / ${totalSets}`;
 }
 
+function setTrainEmpty(empty) {
+  const panel = document.getElementById('panel-train');
+  let note = document.getElementById('train-empty');
+  if (!note) {
+    note = document.createElement('p');
+    note.id = 'train-empty';
+    note.className = 'card muted';
+    note.style.cssText = 'text-align:center;padding:32px 18px;font-size:13.5px';
+    note.textContent = 'No workout running. Tap Start Workout above, or pick one in Plans.';
+    panel.appendChild(note);
+  }
+  [...panel.children].forEach((c) => {
+    c.hidden = c === note ? !empty : empty;
+  });
+}
+
 function renderTrain() {
   if (!state.activeSession) {
-    startSessionFromRoutine(getFilteredRoutines()[0]);
+    setTrainEmpty(true);
     return;
   }
+  setTrainEmpty(false);
   document.getElementById('active-session-title').textContent = state.activeSession.name;
   document.getElementById('live-dot').hidden = false;
   startSessionClock();
@@ -766,7 +808,8 @@ document.getElementById('quick-note-form').addEventListener('submit', (e) => {
   showToast(`Added ${parsedSets.length} set(s) to ${matched.name}`);
 });
 
-document.getElementById('discard-session-btn').addEventListener('click', () => {
+document.getElementById('discard-session-btn').addEventListener('click', (ev) => {
+  if (!confirmTap(ev.currentTarget)) return;
   clearInterval(sessionTick); pauseRestTimer(); state.activeSession = null; switchTab('today'); showToast('Session discarded');
 });
 
@@ -774,9 +817,9 @@ document.getElementById('finish-session-btn').addEventListener('click', async ()
   if (!state.activeSession) return;
   const dur = Math.max(60, Math.floor((Date.now() - state.activeSession.startedAt) / 1000));
   const completedEx = state.activeSession.exercises
-    .map((e) => ({ id: e.id, sets: e.sets.filter((s) => s.done || s.r > 0).map(({ w, r, rir }) => ({ w: Number(w) || 0, r: Number(r) || 0, rir: Number(rir) || 0 })) }))
+    .map((e) => ({ id: e.id, sets: e.sets.filter((s) => s.done && s.r > 0).map(({ w, r, rir }) => ({ w: Number(w) || 0, r: Number(r) || 0, rir: Number(rir) || 0 })) }))
     .filter((e) => e.sets.length > 0);
-  if (!completedEx.length) { showToast('Log at least one set first'); return; }
+  if (!completedEx.length) { showToast('Check off at least one set first'); return; }
 
   const newPrs = [];
   let totalVol = 0, totalSets = 0;
@@ -1009,16 +1052,33 @@ function renderNutrition() {
   listEl.innerHTML = meals.length ? meals.map((m) => `
     <div>
       <div>
-        <strong>${m.label}</strong>
+        <strong>${esc(m.label)}</strong>
         <div class="muted tabular">${m.calories} kcal · ${m.protein}g P · ${m.carbs}g C · ${m.fat}g F</div>
       </div>
       <button type="button" data-del-meal="${m.docId}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
     </div>
   `).join('') : `<div><span class="muted">No meals logged for ${state.selectedDay}.</span></div>`;
+
+  // Past 7 days summary
+  const histEl = document.getElementById('nutrition-history');
+  if (histEl) {
+    const todayLocal = dayKey();
+    const days = [...new Set(state.nutritionLogs.map((m) => m.day))]
+      .filter((d) => d && d !== todayLocal)
+      .sort()
+      .reverse()
+      .slice(0, 7);
+    histEl.innerHTML = days.length ? days.map((d) => {
+      const dm = state.nutritionLogs.filter((m) => m.day === d);
+      const dCal = Math.round(dm.reduce((s, m) => s + (Number(m.calories) || 0), 0));
+      const dPro = Math.round(dm.reduce((s, m) => s + (Number(m.protein) || 0), 0));
+      return `<div><strong>${esc(d)}</strong><span class="muted tabular">${dCal.toLocaleString()} kcal · ${dPro}g protein</span></div>`;
+    }).join('') : `<div><span class="muted">No past days logged yet.</span></div>`;
+  }
 }
 
 document.getElementById('nutrition-day-input').addEventListener('change', (e) => {
-  state.selectedDay = e.target.value || new Date().toISOString().slice(0, 10);
+  state.selectedDay = e.target.value || dayKey();
   renderNutrition();
 });
 
@@ -1084,7 +1144,7 @@ document.getElementById('macro-target-form').addEventListener('submit', async (e
   state.settings.proteinTarget = proteinTarget;
   state.settings.carbsTarget = carbsTarget;
   state.settings.fatTarget = fatTarget;
-  state.settings.weightHistory = [...(state.settings.weightHistory || []), { day: new Date().toISOString().slice(0, 10), w: bw }].slice(-30);
+  state.settings.weightHistory = [...(state.settings.weightHistory || []), { day: dayKey(), w: bw }].slice(-30);
 
   try {
     await requireAuthUser();
@@ -1098,7 +1158,9 @@ document.getElementById('macro-target-form').addEventListener('submit', async (e
 // ============== Progress & Analytics ==============
 function renderProgress() {
   const sHist = state.workouts.filter((h) => h.type === 'strength');
-  const vol = sHist.reduce((sum, h) => sum + (h.exercises || []).reduce((s2, e) => s2 + (e.sets || []).reduce((s3, st) => s3 + st.w * st.r, 0), 0), 0);
+  const vol = sHist
+    .filter((h) => Date.now() - new Date(h.date).getTime() <= 30 * 86400000)
+    .reduce((sum, h) => sum + (h.exercises || []).reduce((s2, e) => s2 + (e.sets || []).reduce((s3, st) => s3 + st.w * st.r, 0), 0), 0);
   const cMins = state.workouts.filter((h) => h.type === 'cardio').reduce((sum, h) => sum + Math.round((h.durationSec || 0) / 60), 0);
   const lifts = new Set(sHist.flatMap((h) => (h.exercises || []).map((e) => e.id)));
 
