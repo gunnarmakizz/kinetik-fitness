@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f766e" />
+  <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
   <meta name="description" content="Kinetik — simple, fast strength, cardio, and protein tracker." />
   <title>Kinetik</title>
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -112,7 +113,7 @@
               <strong id="today-cal-text" class="tabular">0</strong>
               <span class="muted" id="today-pro-text">0g protein</span>
             </div>
-            <div class="bar-track"><div id="today-cal-bar" class="bar-fill" style="width:0%"></div></div>
+            <div class="bar-track" aria-hidden="true"><div id="today-cal-bar" class="bar-fill" style="width:0%"></div></div>
           </div>
         </div>
 
@@ -184,8 +185,8 @@
             <strong id="cal-headline" class="tabular title-md">0 / 2,200 cal</strong>
             <span id="pro-headline" class="badge tabular">0 / 150g protein</span>
           </div>
-          <div class="bar-track"><div id="cal-bar" class="bar-fill" style="width:0%"></div></div>
-          <div class="bar-track"><div id="pro-bar" class="bar-fill success" style="width:0%"></div></div>
+          <div class="bar-track" aria-hidden="true"><div id="cal-bar" class="bar-fill" style="width:0%"></div></div>
+          <div class="bar-track" aria-hidden="true"><div id="pro-bar" class="bar-fill success" style="width:0%"></div></div>
         </div>
 
         <div class="card stack-sm">
@@ -313,7 +314,7 @@
   <!-- Finish Summary -->
   <dialog id="summary-dialog" closedby="any" aria-labelledby="summary-title">
     <div class="dialog-body stack center-text">
-      <div class="summary-check">✓</div>
+      <div class="summary-check" aria-hidden="true">✓</div>
       <div>
         <h1 id="summary-title">Workout saved</h1>
         <p id="summary-session-name" class="muted"></p>

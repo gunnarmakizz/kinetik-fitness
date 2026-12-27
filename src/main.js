@@ -85,12 +85,39 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 
 // Helpers
 const dayKey = (d = new Date()) => new Date(d).toLocaleDateString('en-CA');
-const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const epley = (w, r) => (r <= 1 ? w : Math.round(w * (1 + r / 30)));
-const roundToInc = (val, inc) => (inc > 0 ? Math.round(val / inc) * inc : Math.round(val));
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clampNum = (v, min = 0, max = 100000, fallback = 0) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+};
+const epley = (w, r) => {
+  const nw = clampNum(w, 0, 5000, 0);
+  const nr = clampNum(r, 0, 500, 0);
+  if (nw <= 0 || nr <= 0) return 0;
+  return nr <= 1 ? nw : Math.round(nw * (1 + nr / 30));
+};
+const roundToInc = (val, inc) => {
+  if (!Number.isFinite(val)) return 0;
+  return inc > 0 ? Math.round(val / inc) * inc : Math.round(val);
+};
+const csvCell = (val) => {
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+};
+const fmtShortDate = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
 
+const confirmTimers = new WeakMap();
 function confirmTap(btn) {
+  if (!btn) return false;
   if (btn.dataset.armed) {
+    clearTimeout(confirmTimers.get(btn));
+    confirmTimers.delete(btn);
     delete btn.dataset.armed;
     btn.textContent = btn.dataset.label;
     return true;
@@ -98,13 +125,59 @@ function confirmTap(btn) {
   btn.dataset.armed = '1';
   btn.dataset.label = btn.textContent.trim();
   btn.textContent = 'Tap again';
-  setTimeout(() => {
+  const tid = setTimeout(() => {
+    confirmTimers.delete(btn);
     if (btn.dataset.armed) {
       delete btn.dataset.armed;
       btn.textContent = btn.dataset.label;
     }
   }, 3000);
+  confirmTimers.set(btn, tid);
   return false;
+}
+
+// Active session persistence (localStorage with safe sanitization)
+const SESSION_KEY = 'kinetik.activeSession.v1';
+
+function sanitizeActiveSession(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : 'Workout';
+  if (!Array.isArray(raw.exercises)) return null;
+  const exercises = raw.exercises
+    .filter((ex) => ex && typeof ex.id === 'string' && ex.id.trim())
+    .map((ex) => {
+      const sets = Array.isArray(ex.sets)
+        ? ex.sets.map((s) => ({
+            w: clampNum(s?.w, 0, 5000, 0),
+            r: Math.round(clampNum(s?.r, 0, 500, 0)),
+            done: Boolean(s?.done)
+          }))
+        : [];
+      return { id: ex.id.trim(), sets: sets.length ? sets : [{ w: 0, r: 8, done: false }] };
+    });
+  return { name, exercises };
+}
+
+function saveActiveSession() {
+  try {
+    if (!state.activeSession) localStorage.removeItem(SESSION_KEY);
+    else localStorage.setItem(SESSION_KEY, JSON.stringify(state.activeSession));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
+function loadActiveSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = sanitizeActiveSession(JSON.parse(raw));
+    if (!parsed) localStorage.removeItem(SESSION_KEY);
+    return parsed;
+  } catch {
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+    return null;
+  }
 }
 
 // State
@@ -122,21 +195,26 @@ const state = {
   selectedDay: dayKey(),
   calorieTarget: 2200,
   proteinTarget: 150,
-  activeSession: null
+  activeSession: loadActiveSession()
 };
 
 let unsubs = [];
 
 const fmtWeight = (w) => {
-  const n = Number(w) || 0;
+  const n = Number(w);
+  if (!Number.isFinite(n) || n <= 0) return 0;
   return state.unit === 'kg' ? Math.round(n * 0.453592 * 2) / 2 : Math.round(n * 2) / 2;
 };
-const toBaseLb = (val) => (state.unit === 'kg' ? Math.round((val / 0.453592) * 2) / 2 : val);
+const toBaseLb = (val) => {
+  const n = clampNum(val, 0, 5000, 0);
+  return state.unit === 'kg' ? Math.round((n / 0.453592) * 2) / 2 : n;
+};
 const getAllRoutines = () => [...state.customRoutines, ...BUILT_IN_ROUTINES];
 
 let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById('toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
@@ -213,27 +291,28 @@ onAuthStateChanged(auth, (user) => {
   unsubs.push(onSnapshot(doc(db, 'userSettings', user.uid), (snap) => {
     if (snap.exists()) {
       const d = snap.data();
-      state.unit = d.unit || 'lb';
-      state.weeklyGoal = Number(d.weeklyGoal) || 4;
-      state.equip = d.equip || 'gym';
-      state.calorieTarget = Number(d.calorieTarget) || 2200;
-      state.proteinTarget = Number(d.proteinTarget) || 150;
+      state.unit = d.unit === 'kg' ? 'kg' : 'lb';
+      state.weeklyGoal = clampNum(d.weeklyGoal, 1, 7, 4);
+      state.equip = ['gym', 'home', 'bw'].includes(d.equip) ? d.equip : 'gym';
+      state.calorieTarget = clampNum(d.calorieTarget, 800, 10000, 2200);
+      state.proteinTarget = clampNum(d.proteinTarget, 20, 500, 150);
       renderAll();
     }
   }, (err) => handleFirestoreError(err, OperationType.GET, `userSettings/${user.uid}`)));
 });
 
 document.getElementById('auth-btn').addEventListener('click', async () => {
+  const signingOut = Boolean(auth.currentUser);
   try {
-    if (auth.currentUser) {
+    if (signingOut) {
       await signOut(auth);
       showToast('Signed out');
     } else {
       await signInWithGoogle();
       showToast('Signed in');
     }
-  } catch (err) {
-    showToast('Sign-in cancelled');
+  } catch {
+    showToast(signingOut ? 'Could not sign out' : 'Sign-in cancelled');
   }
 });
 
@@ -327,8 +406,8 @@ function getTarget(exId, defaultReps = 8) {
     return { w: starterLb, r: defaultReps };
   }
   const best = last.reduce((a, b) => (epley(b.w, b.r) > epley(a.w, a.r) ? b : a), last[0]);
-  let w = Number(best.w) || 0;
-  let r = Number(best.r) || defaultReps;
+  let w = clampNum(best?.w, 0, 5000, 0);
+  let r = Math.max(1, Math.round(clampNum(best?.r, 1, 500, defaultReps)));
   if (state.feel === 'push') {
     if (ex.inc > 0 && w > 0) w += ex.inc;
     else r += 1;
@@ -351,15 +430,16 @@ function renderToday() {
 
   const options = getFilteredRoutines();
   const rec = options[state.recIndex % options.length];
+  if (!rec) return;
   document.getElementById('today-rec-title').textContent = rec.name;
   document.getElementById('today-mode-label').textContent = state.feel === 'push' ? 'Push day · bump weight' : state.feel === 'easy' ? 'Light day · -10% load' : 'Up next';
   document.getElementById('start-rec-btn').textContent = state.activeSession ? 'Resume Workout' : 'Start Workout';
 
-  document.getElementById('today-rec-list').innerHTML = rec.items.map((item) => {
+  document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
     const ex = EX_MAP[item.id];
     if (!ex) return '';
     const t = getTarget(item.id, item.reps);
-    const sets = state.feel === 'easy' ? Math.max(1, item.sets - 1) : item.sets;
+    const sets = state.feel === 'easy' ? Math.max(1, (Number(item.sets) || 1) - 1) : (Number(item.sets) || 1);
     const label = t.w > 0 ? `${fmtWeight(t.w)} ${state.unit} × ${t.r}` : `${t.r} reps`;
     return `<div><span>${esc(ex.name)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
   }).join('');
@@ -422,7 +502,7 @@ document.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('clic
   renderToday();
 }));
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
-  state.weeklyGoal = Number(e.target.value);
+  state.weeklyGoal = clampNum(e.target.value, 1, 7, 4);
   persistSettings();
   renderToday();
 });
@@ -451,17 +531,20 @@ document.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('cl
 
 // ============== WORKOUT (REP-FIRST, ZERO TIMERS) ==============
 function startSession(routine) {
+  if (!routine) return;
   state.activeSession = {
-    name: routine.name,
-    exercises: routine.items.map((item) => {
+    name: String(routine.name || 'Workout').trim().slice(0, 80),
+    exercises: (routine.items || []).map((item) => {
       const t = getTarget(item.id, item.reps);
-      const count = state.feel === 'easy' ? Math.max(1, item.sets - 1) : item.sets;
+      const baseCount = Math.max(1, Math.round(clampNum(item.sets, 1, 20, 3)));
+      const count = state.feel === 'easy' ? Math.max(1, baseCount - 1) : baseCount;
       return {
         id: item.id,
         sets: Array.from({ length: count }, () => ({ w: t.w, r: t.r, done: false }))
       };
     })
   };
+  saveActiveSession();
   switchTab('workout');
 }
 
@@ -496,6 +579,11 @@ function renderWorkout() {
   const wrap = document.getElementById('active-exercises-container');
   wrap.innerHTML = '';
 
+  if (!state.activeSession.exercises.length) {
+    wrap.innerHTML = `<div class="card"><p class="muted">No exercises yet. Tap + Add exercise below.</p></div>`;
+    return;
+  }
+
   state.activeSession.exercises.forEach((exEntry, exIdx) => {
     const ex = EX_MAP[exEntry.id] || { id: exEntry.id, name: exEntry.id, barbell: false };
     const nextPending = exEntry.sets.find((s) => !s.done) || exEntry.sets[0];
@@ -515,7 +603,7 @@ function renderWorkout() {
       <div class="ex-card-head">
         <h3>${esc(ex.name)}</h3>
         <div class="btn-row">
-          ${ex.barbell ? `<button type="button" data-plate-w="${nextPending?.w || 135}" data-plate-name="${esc(ex.name)}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
+          ${ex.barbell ? `<button type="button" data-plate-w="${clampNum(nextPending?.w, 0, 5000, 135)}" data-plate-name="${esc(ex.name)}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
           <button type="button" data-rm-ex="${exIdx}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
         </div>
       </div>
@@ -544,45 +632,53 @@ document.getElementById('active-exercises-container').addEventListener('input', 
   const inp = e.target.closest('.set-input');
   if (!inp || !state.activeSession) return;
   const exIdx = Number(inp.dataset.ex), setIdx = Number(inp.dataset.set);
-  const val = Number(inp.value) || 0;
-  if (inp.dataset.field === 'w') state.activeSession.exercises[exIdx].sets[setIdx].w = toBaseLb(val);
-  else state.activeSession.exercises[exIdx].sets[setIdx].r = val;
+  const s = state.activeSession.exercises[exIdx]?.sets[setIdx];
+  if (!s) return;
+  if (inp.dataset.field === 'w') s.w = toBaseLb(inp.value);
+  else s.r = Math.round(clampNum(inp.value, 0, 500, 0));
+  saveActiveSession();
   updateWorkoutMetrics();
 });
 
 document.getElementById('active-exercises-container').addEventListener('click', (e) => {
+  if (!state.activeSession) return;
   const doneBtn = e.target.closest('[data-toggle-done]');
   if (doneBtn) {
     const [exIdx, setIdx] = doneBtn.dataset.toggleDone.split(':').map(Number);
-    const s = state.activeSession.exercises[exIdx].sets[setIdx];
+    const ex = state.activeSession.exercises[exIdx];
+    const s = ex?.sets[setIdx];
+    if (!s) return;
     s.done = !s.done;
     if (s.done) {
-      const exId = state.activeSession.exercises[exIdx].id;
-      const prevBest = getBestE1RM(exId);
+      const prevBest = getBestE1RM(ex.id);
       const nowEst = epley(s.w, s.r);
       if (nowEst > prevBest && prevBest > 0) showToast(`New PR! ${fmtWeight(nowEst)} ${state.unit} est. 1RM`);
     }
+    saveActiveSession();
     renderWorkout();
     return;
   }
   const addBtn = e.target.closest('[data-add-set]');
   if (addBtn) {
-    const sets = state.activeSession.exercises[Number(addBtn.dataset.addSet)].sets;
+    const sets = state.activeSession.exercises[Number(addBtn.dataset.addSet)]?.sets;
+    if (!sets) return;
     const last = sets[sets.length - 1] || { w: 45, r: 8 };
     sets.push({ w: last.w, r: last.r, done: false });
+    saveActiveSession();
     renderWorkout();
     return;
   }
   const delBtn = e.target.closest('[data-del-set]');
   if (delBtn) {
-    const sets = state.activeSession.exercises[Number(delBtn.dataset.delSet)].sets;
-    if (sets.length > 1) { sets.pop(); renderWorkout(); }
+    const sets = state.activeSession.exercises[Number(delBtn.dataset.delSet)]?.sets;
+    if (sets && sets.length > 1) { sets.pop(); saveActiveSession(); renderWorkout(); }
     return;
   }
   const rmEx = e.target.closest('[data-rm-ex]');
   if (rmEx) {
     if (!confirmTap(rmEx)) return;
     state.activeSession.exercises.splice(Number(rmEx.dataset.rmEx), 1);
+    saveActiveSession();
     renderWorkout();
     return;
   }
@@ -593,14 +689,20 @@ document.getElementById('active-exercises-container').addEventListener('click', 
 document.getElementById('discard-session-btn').addEventListener('click', (ev) => {
   if (!confirmTap(ev.currentTarget)) return;
   state.activeSession = null;
+  saveActiveSession();
   switchTab('today');
   showToast('Workout discarded');
 });
 
-document.getElementById('finish-session-btn').addEventListener('click', async () => {
+document.getElementById('finish-session-btn').addEventListener('click', async (ev) => {
   if (!state.activeSession) return;
   const completedEx = state.activeSession.exercises
-    .map((e) => ({ id: e.id, sets: e.sets.filter((s) => s.done && s.r > 0).map(({ w, r }) => ({ w: Number(w) || 0, r: Number(r) || 0 })) }))
+    .map((e) => ({
+      id: e.id,
+      sets: e.sets
+        .filter((s) => s.done && clampNum(s.r, 0, 500, 0) > 0)
+        .map(({ w, r }) => ({ w: clampNum(w, 0, 5000, 0), r: Math.round(clampNum(r, 1, 500, 1)) }))
+    }))
     .filter((e) => e.sets.length > 0);
   if (!completedEx.length) { showToast('Check off at least one set'); return; }
 
@@ -613,7 +715,9 @@ document.getElementById('finish-session-btn').addEventListener('click', async ()
     if (sessionBest > oldBest && oldBest > 0) newPrs.push({ name: EX_MAP[e.id]?.name || e.id, val: `${fmtWeight(sessionBest)} ${state.unit}` });
   }
 
-  const name = state.activeSession.name;
+  const name = state.activeSession.name || 'Workout';
+  const btn = ev.currentTarget;
+  btn.disabled = true;
   try {
     const user = await requireAuthUser();
     await addDoc(collection(db, 'workouts'), {
@@ -625,6 +729,7 @@ document.getElementById('finish-session-btn').addEventListener('click', async ()
       exercises: completedEx
     });
     state.activeSession = null;
+    saveActiveSession();
 
     document.getElementById('summary-session-name').textContent = name;
     document.getElementById('summary-stats').innerHTML = `
@@ -639,6 +744,8 @@ document.getElementById('finish-session-btn').addEventListener('click', async ()
     dlg.addEventListener('close', () => { dlg.returnValue = ''; switchTab('today'); }, { once: true });
   } catch (err) {
     if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'workouts');
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -648,15 +755,15 @@ let pickerMuscle = 'All';
 function renderPickerList() {
   const q = document.getElementById('picker-search').value.trim().toLowerCase();
   const filtered = EXERCISES.filter((ex) => (pickerMuscle === 'All' || ex.muscle === pickerMuscle) && (!q || ex.name.toLowerCase().includes(q) || ex.muscle.toLowerCase().includes(q)));
-  document.getElementById('picker-list').innerHTML = filtered.map((ex) => `
-    <button type="button" data-pick-ex="${ex.id}">
-      <div><strong>${esc(ex.name)}</strong><div class="muted">${ex.muscle}</div></div>
+  document.getElementById('picker-list').innerHTML = filtered.length ? filtered.map((ex) => `
+    <button type="button" data-pick-ex="${esc(ex.id)}">
+      <div><strong>${esc(ex.name)}</strong><div class="muted">${esc(ex.muscle)}</div></div>
       <span style="color:var(--primary);font-weight:600;font-size:12px">+ Add</span>
     </button>
-  `).join('');
+  `).join('') : `<p class="muted" style="padding:12px 0;text-align:center">No matching exercises.</p>`;
 }
 document.getElementById('open-exercise-picker').addEventListener('click', () => {
-  document.getElementById('picker-filters').innerHTML = ['All', ...MUSCLES].map((m) => `<button type="button" data-pf="${m}" aria-pressed="${m === pickerMuscle}" class="filter-chip">${m}</button>`).join('');
+  document.getElementById('picker-filters').innerHTML = ['All', ...MUSCLES].map((m) => `<button type="button" data-pf="${esc(m)}" aria-pressed="${m === pickerMuscle}" class="filter-chip">${esc(m)}</button>`).join('');
   renderPickerList();
   pickerDlg.showModal();
 });
@@ -673,6 +780,7 @@ document.getElementById('picker-list').addEventListener('click', (e) => {
   if (!b || !state.activeSession) return;
   const t = getTarget(b.dataset.pickEx, 8);
   state.activeSession.exercises.push({ id: b.dataset.pickEx, sets: [{ w: t.w, r: t.r, done: false }, { w: t.w, r: t.r, done: false }, { w: t.w, r: t.r, done: false }] });
+  saveActiveSession();
   pickerDlg.close();
   renderWorkout();
 });
@@ -680,12 +788,17 @@ document.getElementById('picker-list').addEventListener('click', (e) => {
 // Plate Calculator
 const plateDlg = document.getElementById('plate-calc-dialog');
 function renderPlateMath() {
-  const target = Number(document.getElementById('plate-target-input').value) || 0;
-  const bar = Number(document.getElementById('plate-bar-input').value) || 0;
+  const target = clampNum(document.getElementById('plate-target-input').value, 0, 2000, 0);
+  const bar = clampNum(document.getElementById('plate-bar-input').value, 0, 200, 0);
   const plates = state.unit === 'kg' ? [25, 20, 15, 10, 5, 2.5, 1.25] : [45, 35, 25, 10, 5, 2.5];
   let perSide = Math.max(0, (target - bar) / 2);
   const chosen = [];
-  for (const p of plates) { while (perSide >= p - 0.001) { chosen.push(p); perSide -= p; } }
+  for (const p of plates) {
+    while (perSide >= p - 0.001 && chosen.length < 40) {
+      chosen.push(p);
+      perSide -= p;
+    }
+  }
   const colors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'];
   document.getElementById('plate-visual').innerHTML = target <= bar
     ? `<p class="muted">Empty ${bar} ${state.unit} bar.</p>`
@@ -694,9 +807,9 @@ function renderPlateMath() {
        ${perSide > 0.05 ? `<p class="muted" style="margin-top:8px">${perSide.toFixed(2)} ${state.unit} short per side</p>` : ''}`;
 }
 function openPlateCalculator(weightLb, name) {
-  document.getElementById('plate-subtitle').textContent = name;
+  document.getElementById('plate-subtitle').textContent = name || 'Barbell';
   document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
-  document.getElementById('plate-target-input').value = String(fmtWeight(weightLb));
+  document.getElementById('plate-target-input').value = String(fmtWeight(clampNum(weightLb, 0, 5000, 0)));
   document.getElementById('plate-bar-input').value = state.unit === 'kg' ? '20' : '45';
   renderPlateMath();
   plateDlg.showModal();
@@ -722,15 +835,15 @@ function renderPlans() {
       <div class="stack-sm">
         <div class="row-between">
           <h3>${esc(r.name)}</h3>
-          <span class="badge">${r.isCustom ? 'Custom' : (r.tag || 'Plan')}</span>
+          <span class="badge">${r.isCustom ? 'Custom' : esc(r.tag || 'Plan')}</span>
         </div>
         <ul class="plan-list">
-          ${r.items.slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${it.sets}×${it.reps}</span></li>`).join('')}
+          ${(Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${Number(it.sets) || 0}×${Number(it.reps) || 0}</span></li>`).join('')}
         </ul>
       </div>
       <div class="row-between" style="border-top:1px solid var(--border);padding-top:10px">
-        ${r.isCustom ? `<button type="button" data-del-routine="${r.docId}" class="btn btn-ghost btn-xs btn-danger-hover">Delete</button>` : '<span></span>'}
-        <button type="button" data-start-routine="${r.id}" class="btn btn-primary btn-sm">Start</button>
+        ${r.isCustom ? `<button type="button" data-del-routine="${esc(r.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Delete</button>` : '<span></span>'}
+        <button type="button" data-start-routine="${esc(r.id)}" class="btn btn-primary btn-sm">Start</button>
       </div>
     </div>
   `).join('') : `<div class="card"><p class="muted">No routines here yet.</p></div>`;
@@ -771,8 +884,9 @@ document.getElementById('open-routine-builder').addEventListener('click', () => 
 document.getElementById('cancel-routine-btn').addEventListener('click', () => routineDlg.close());
 document.getElementById('routine-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const name = document.getElementById('routine-name-input').value.trim();
-  const equip = document.getElementById('routine-equip-input').value;
+  const name = document.getElementById('routine-name-input').value.trim().slice(0, 80);
+  const rawEquip = document.getElementById('routine-equip-input').value;
+  const equip = ['gym', 'home', 'bw'].includes(rawEquip) ? rawEquip : 'gym';
   const checked = Array.from(document.querySelectorAll('#routine-ex-checklist input:checked')).map((c) => c.value);
   if (!name || !checked.length) { showToast('Pick a name and exercise'); return; }
   try {
@@ -813,11 +927,11 @@ function renderFood() {
     <div>
       <div>
         <strong>${esc(m.label)}</strong>
-        <div class="muted tabular">${m.calories} cal · ${m.protein}g protein</div>
+        <div class="muted tabular">${Math.round(Number(m.calories) || 0)} cal · ${Math.round(Number(m.protein) || 0)}g protein</div>
       </div>
-      <button type="button" data-del-meal="${m.docId}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
+      <button type="button" data-del-meal="${esc(m.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
     </div>
-  `).join('') : `<div><span class="muted">Nothing logged for ${state.selectedDay}.</span></div>`;
+  `).join('') : `<div><span class="muted">Nothing logged for ${esc(state.selectedDay)}.</span></div>`;
 
   const todayLocal = dayKey();
   const days = [...new Set(state.nutritionLogs.map((m) => m.day))].filter((d) => d && d !== todayLocal).sort().reverse().slice(0, 7);
@@ -841,34 +955,46 @@ document.getElementById('nutrition-day-input').addEventListener('change', (e) =>
 });
 
 async function saveMeal(entry) {
+  const label = String(entry?.label ?? '').trim().slice(0, 80);
+  if (!label) { showToast('Enter a food name'); return false; }
+  const calories = Math.round(clampNum(entry?.calories, 0, 20000, 0));
+  const protein = Math.round(clampNum(entry?.protein, 0, 1000, 0));
   try {
     const user = await requireAuthUser();
     await addDoc(collection(db, 'nutritionLogs'), {
       ownerId: user.uid,
       day: state.selectedDay,
-      label: entry.label,
-      calories: Number(entry.calories) || 0,
-      protein: Number(entry.protein) || 0,
+      label,
+      calories,
+      protein,
       carbs: 0,
       fat: 0,
       createdAt: new Date().toISOString()
     });
-    showToast(`Added ${entry.label}`);
+    showToast(`Added ${label}`);
+    return true;
   } catch (err) {
     if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'nutritionLogs');
+    return false;
   }
 }
 
 document.getElementById('meal-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  await saveMeal({
-    label: document.getElementById('meal-label').value.trim(),
+  const ok = await saveMeal({
+    label: document.getElementById('meal-label').value,
     calories: document.getElementById('meal-cal').value,
     protein: document.getElementById('meal-p').value
   });
-  e.target.reset();
+  if (ok) e.target.reset();
 });
-document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => saveMeal(JSON.parse(b.dataset.preset))));
+document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+  try {
+    saveMeal(JSON.parse(b.dataset.preset));
+  } catch {
+    showToast('Invalid preset');
+  }
+}));
 document.getElementById('meal-list').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-del-meal]');
   if (!b || !confirmTap(b)) return;
@@ -881,10 +1007,12 @@ document.getElementById('meal-list').addEventListener('click', async (e) => {
 });
 document.getElementById('target-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  state.calorieTarget = Math.max(800, Number(document.getElementById('target-cal-input').value) || 2200);
-  state.proteinTarget = Math.max(20, Number(document.getElementById('target-pro-input').value) || 150);
+  const nextCal = Math.round(clampNum(document.getElementById('target-cal-input').value, 800, 10000, 2200));
+  const nextPro = Math.round(clampNum(document.getElementById('target-pro-input').value, 20, 500, 150));
   try {
     await requireAuthUser();
+    state.calorieTarget = nextCal;
+    state.proteinTarget = nextPro;
     await persistSettings();
     renderFood();
     renderToday();
@@ -897,7 +1025,7 @@ function renderProgress() {
   const sHist = state.workouts.filter((h) => h.type === 'strength');
   const vol = sHist
     .filter((h) => Date.now() - new Date(h.date).getTime() <= 30 * 86400000)
-    .reduce((sum, h) => sum + (h.exercises || []).reduce((s2, e) => s2 + (e.sets || []).reduce((s3, st) => s3 + st.w * st.r, 0), 0), 0);
+    .reduce((sum, h) => sum + (h.exercises || []).reduce((s2, e) => s2 + (e.sets || []).reduce((s3, st) => s3 + (Number(st.w) || 0) * (Number(st.r) || 0), 0), 0), 0);
   const cardioCount = state.workouts.filter((h) => h.type === 'cardio').length;
 
   document.getElementById('stat-total-workouts').textContent = String(state.workouts.length);
@@ -907,14 +1035,14 @@ function renderProgress() {
   const sel = document.getElementById('chart-exercise-select');
   const ids = Array.from(new Set(sHist.flatMap((h) => (h.exercises || []).map((e) => e.id))));
   const prev = sel.value;
-  sel.innerHTML = ids.length ? ids.map((id) => `<option value="${id}">${esc(EX_MAP[id]?.name || id)}</option>`).join('') : `<option value="">No lifts yet</option>`;
+  sel.innerHTML = ids.length ? ids.map((id) => `<option value="${esc(id)}">${esc(EX_MAP[id]?.name || id)}</option>`).join('') : `<option value="">No lifts yet</option>`;
   if (ids.includes(prev)) sel.value = prev;
   drawE1RMChart(sel.value);
 
   document.getElementById('history-list').innerHTML = state.workouts.length ? state.workouts.slice(0, 15).map((h) => {
-    const d = new Date(h.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const d = fmtShortDate(h.date);
     const summary = h.type === 'strength' ? `${(h.exercises || []).length} exercises` : 'Cardio';
-    return `<div><div><strong>${esc(h.name)}</strong><div class="muted">${summary}</div></div><span class="muted tabular">${d}</span></div>`;
+    return `<div><div><strong>${esc(h.name)}</strong><div class="muted">${summary}</div></div><span class="muted tabular">${esc(d)}</span></div>`;
   }).join('') : `<div><span class="muted">No workouts logged yet.</span></div>`;
 }
 
@@ -927,7 +1055,7 @@ function drawE1RMChart(exId) {
     const found = (h.exercises || []).find((e) => e.id === exId);
     if (!found?.sets?.length) continue;
     const best = Math.max(...found.sets.map((s) => epley(s.w, s.r)));
-    if (best > 0) pts.push({ date: new Date(h.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), val: fmtWeight(best) });
+    if (best > 0) pts.push({ date: fmtShortDate(h.date), val: fmtWeight(best) });
   }
   if (!pts.length) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">No sets yet for this lift.</p>`; return; }
   const w = 420, h = 170, padL = 38, padR = 18, padT = 22, padB = 26;
@@ -944,22 +1072,30 @@ function drawE1RMChart(exId) {
       <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(maxV)}</text>
       <text x="${padL - 6}" y="${h - padB + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(minV)}</text>
       ${coords.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" /><text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>${i % stride === 0 || i === coords.length - 1 ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${c.date}</text>` : ''}`).join('')}
+      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" /><text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>${i % stride === 0 || i === coords.length - 1 ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
     </svg>`;
 }
 document.getElementById('chart-exercise-select').addEventListener('change', (e) => drawE1RMChart(e.target.value));
 
 document.getElementById('export-csv-btn').addEventListener('click', () => {
+  if (!state.workouts.length) { showToast('No workouts to export'); return; }
   const rows = ['date,workout,type,exercise,weight_lb,reps'];
   for (const h of state.workouts) {
-    if (h.type === 'cardio') rows.push(`${h.date},"${h.name}",cardio,"",0,0`);
-    else for (const e of h.exercises || []) for (const s of e.sets || []) rows.push(`${h.date},"${h.name}",strength,"${EX_MAP[e.id]?.name || e.id}",${s.w},${s.r}`);
+    if (h.type === 'cardio') {
+      rows.push([h.date, h.name, 'cardio', '', 0, 0].map(csvCell).join(','));
+    } else {
+      for (const e of h.exercises || []) {
+        for (const s of e.sets || []) {
+          rows.push([h.date, h.name, 'strength', EX_MAP[e.id]?.name || e.id, Number(s.w) || 0, Number(s.r) || 0].map(csvCell).join(','));
+        }
+      }
+    }
   }
-  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = 'kinetik-workouts.csv'; a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('Exported CSV');
 });
 
@@ -979,6 +1115,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     state.customRoutines = [];
     state.nutritionLogs = [];
     state.activeSession = null;
+    saveActiveSession();
     renderAll();
     switchTab('today');
     showToast('Account deleted');
@@ -988,6 +1125,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
 });
 
 function renderAll() {
+  document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
   renderToday();
   renderPlans();
   renderFood();
