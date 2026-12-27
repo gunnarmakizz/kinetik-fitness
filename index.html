@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Kinetik — adaptive strength, cardio, nutrition, and recovery tracking with zero paywalls." />
+  <title>Kinetik — Adaptive Strength, Nutrition &amp; Recovery</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 6.5v11" /><path d="M17.5 6.5v11" />
+            <path d="M3 9.5v5" /><path d="M21 9.5v5" />
+            <path d="M6.5 12h11" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Kinetik</h1>
+          <p>Adaptive strength, nutrition &amp; recovery</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="install-app-btn" type="button" class="btn btn-secondary btn-sm" hidden>Install App</button>
+        <button id="theme-toggle" type="button" class="btn btn-ghost btn-sm" title="Toggle light/dark theme" aria-label="Toggle theme">Theme</button>
+        <button id="unit-toggle" type="button" class="btn btn-ghost btn-sm" title="Toggle weight units">Units: <strong id="unit-label">lb</strong></button>
+        <button id="auth-btn" type="button" class="btn btn-ghost btn-sm">Sign in with Google</button>
+        <button id="header-start-btn" type="button" class="btn btn-primary btn-sm">Start Workout</button>
+      </div>
+    </header>
+
+    <div id="popup-fallback-banner" class="banner" hidden role="status">
+      <span>Popup sign-in was blocked in this frame.</span>
+      <a id="open-browser-signin" href="#" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Main sections">
+      <button type="button" role="tab" id="tab-today" aria-selected="true" aria-controls="panel-today" data-tab="today" class="tab-btn">Today</button>
+      <button type="button" role="tab" id="tab-train" aria-selected="false" aria-controls="panel-train" data-tab="train" class="tab-btn">
+        Train <span id="live-dot" class="live-dot" hidden aria-label="Active workout"></span>
+      </button>
+      <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn">Plans</button>
+      <button type="button" role="tab" id="tab-nutrition" aria-selected="false" aria-controls="panel-nutrition" data-tab="nutrition" class="tab-btn">Nutrition</button>
+      <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn">Progress</button>
+      <button type="button" role="tab" id="tab-compare" aria-selected="false" aria-controls="panel-compare" data-tab="compare" class="tab-btn">Why Kinetik</button>
+    </nav>
+
+    <main>
+      <!-- TODAY -->
+      <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" class="panel animate-in">
+        <div class="grid grid-12">
+          <div class="card col-5 stack">
+            <div class="row-between">
+              <div>
+                <p class="eyebrow">Weekly target</p>
+                <h2>Flexible consistency</h2>
+                <p class="muted">No brittle daily streaks. Rest days count toward your week.</p>
+              </div>
+              <div class="ring-wrap">
+                <svg viewBox="0 0 80 80" class="ring-svg">
+                  <circle cx="40" cy="40" r="32" fill="none" stroke="var(--border)" stroke-width="8" />
+                  <circle id="week-ring-arc" cx="40" cy="40" r="32" fill="none" stroke="var(--primary)" stroke-width="8" stroke-linecap="round" stroke-dasharray="201.06" stroke-dashoffset="201.06" />
+                </svg>
+                <div class="ring-label">
+                  <strong id="week-ring-text" class="tabular">0/4</strong>
+                  <span>done</span>
+                </div>
+              </div>
+            </div>
+            <div class="divider-top row-between">
+              <div id="week-days-strip" class="days-strip" aria-label="Days trained this week"></div>
+              <label class="inline-label">
+                Goal
+                <select id="weekly-goal-select" class="select-sm">
+                  <option value="2">2/wk</option>
+                  <option value="3">3/wk</option>
+                  <option value="4" selected>4/wk</option>
+                  <option value="5">5/wk</option>
+                  <option value="6">6/wk</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="card col-7 stack">
+            <div class="row-between">
+              <div>
+                <p class="eyebrow">Daily readiness check-in</p>
+                <h2>Adapts today's weights automatically</h2>
+              </div>
+              <div class="readiness-badge">
+                <strong id="readiness-score" class="tabular">82</strong>
+                <div>
+                  <div id="readiness-mode-label" class="mode-title">Push Day</div>
+                  <div id="readiness-delta" class="muted">+2.5–5 lb target</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-3">
+              <div class="field-group">
+                <span class="field-label">Sleep quality</span>
+                <div class="pill-group" data-readiness-group="sleep">
+                  <button type="button" data-val="1" aria-pressed="false" class="pill-btn">Poor</button>
+                  <button type="button" data-val="2" aria-pressed="false" class="pill-btn">OK</button>
+                  <button type="button" data-val="3" aria-pressed="true" class="pill-btn">Great</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <span class="field-label">Energy level</span>
+                <div class="pill-group" data-readiness-group="energy">
+                  <button type="button" data-val="1" aria-pressed="false" class="pill-btn">Low</button>
+                  <button type="button" data-val="2" aria-pressed="true" class="pill-btn">Solid</button>
+                  <button type="button" data-val="3" aria-pressed="false" class="pill-btn">High</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <span class="field-label">Soreness</span>
+                <div class="pill-group" data-readiness-group="soreness">
+                  <button type="button" data-val="1" aria-pressed="false" class="pill-btn">High</button>
+                  <button type="button" data-val="2" aria-pressed="true" class="pill-btn">Mild</button>
+                  <button type="button" data-val="3" aria-pressed="false" class="pill-btn">Fresh</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="row-between">
+            <div>
+              <div class="badge-row">
+                <span id="today-rec-badge" class="badge">Recommended next</span>
+                <span id="today-rec-duration" class="muted tabular">~45 min</span>
+              </div>
+              <h2 id="today-rec-title" class="title-lg">Upper Power — Push &amp; Back</h2>
+            </div>
+            <div class="seg-group" role="group" aria-label="Equipment filter">
+              <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Full Gym</button>
+              <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
+              <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
+            </div>
+          </div>
+          <div id="today-rec-exercises" class="ex-preview-grid"></div>
+          <div class="divider-top row-between">
+            <p id="today-rec-note" class="muted"></p>
+            <div class="btn-row">
+              <button id="swap-plan-btn" type="button" class="btn btn-ghost btn-sm">Switch session</button>
+              <button id="start-rec-btn" type="button" class="btn btn-primary btn-sm">Start this workout</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-12">
+          <div class="card col-4 stack">
+            <div>
+              <p class="eyebrow">Today's fuel</p>
+              <h2>Nutrition snapshot</h2>
+            </div>
+            <div id="today-macro-summary" class="stack-sm"></div>
+            <button type="button" data-goto-tab="nutrition" class="link-btn">Log meal or adjust targets →</button>
+          </div>
+          <div class="card col-4 stack">
+            <div>
+              <p class="eyebrow">Quick cardio &amp; recovery</p>
+              <h2>1-tap movement log</h2>
+            </div>
+            <div class="quick-grid">
+              <button type="button" data-cardio="Zone 2 Run" data-mins="30" class="quick-tile"><strong>Zone 2 Run</strong><span>30 min · aerobic</span></button>
+              <button type="button" data-cardio="Brisk Walk" data-mins="25" class="quick-tile"><strong>Brisk Walk</strong><span>25 min · recovery</span></button>
+              <button type="button" data-cardio="Cycling HIIT" data-mins="20" class="quick-tile"><strong>Cycling HIIT</strong><span>20 min · VO2</span></button>
+              <button type="button" data-cardio="Mobility Flow" data-mins="15" class="quick-tile"><strong>Mobility Flow</strong><span>15 min · hips/spine</span></button>
+            </div>
+          </div>
+          <div class="card col-4 stack">
+            <div class="row-between">
+              <div>
+                <p class="eyebrow">Recent momentum</p>
+                <h2>Last sessions</h2>
+              </div>
+              <button type="button" data-goto-tab="progress" class="link-btn">All →</button>
+            </div>
+            <div id="today-recent-list" class="list-divide"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TRAIN -->
+      <section id="panel-train" role="tabpanel" aria-labelledby="tab-train" hidden class="panel animate-in">
+        <div class="card row-between">
+          <div>
+            <div class="badge-row">
+              <span class="live-dot"></span>
+              <h2 id="active-session-title">Active Session</h2>
+            </div>
+            <div class="meta-row tabular">
+              <span>Time: <strong id="session-timer">00:00</strong></span>
+              <span>Volume: <strong id="session-volume">0 lb</strong></span>
+              <span>Sets: <strong id="session-sets-count">0 / 0</strong></span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="sound-toggle-btn" type="button" class="btn btn-ghost btn-sm">Chime: <strong id="sound-status">On</strong></button>
+            <button id="discard-session-btn" type="button" class="btn btn-ghost btn-sm btn-danger-hover">Discard</button>
+            <button id="finish-session-btn" type="button" class="btn btn-primary btn-sm">Finish &amp; Save</button>
+          </div>
+        </div>
+
+        <div class="card row-between">
+          <div class="rest-readout">
+            <span class="muted">Rest timer</span>
+            <strong id="rest-countdown" class="tabular rest-time">01:30</strong>
+            <span id="rest-state-label" class="muted">Ready</span>
+          </div>
+          <div class="btn-row wrap">
+            <button type="button" data-rest-preset="60" class="btn btn-ghost btn-xs tabular rest-preset">60s</button>
+            <button type="button" data-rest-preset="90" class="btn btn-ghost btn-xs tabular rest-preset">90s</button>
+            <button type="button" data-rest-preset="120" class="btn btn-ghost btn-xs tabular rest-preset">120s</button>
+            <button type="button" data-rest-preset="180" class="btn btn-ghost btn-xs tabular rest-preset">180s</button>
+            <button id="rest-minus" type="button" class="btn btn-ghost btn-xs tabular">-15s</button>
+            <button id="rest-plus" type="button" class="btn btn-ghost btn-xs tabular">+15s</button>
+            <button id="rest-toggle" type="button" class="btn btn-secondary btn-xs">Start</button>
+          </div>
+        </div>
+
+        <form id="quick-note-form" class="inline-form">
+          <label for="quick-note-input" class="sr-only">Quick-log sets by typing</label>
+          <input id="quick-note-input" type="text" class="input" placeholder="Quick-note log: e.g. Bench Press 185x5, 190x5" />
+          <button type="submit" class="btn btn-ghost btn-sm">+ Parse &amp; add</button>
+        </form>
+
+        <div id="active-exercises-container" class="stack"></div>
+
+        <div class="center-row">
+          <button id="open-exercise-picker" type="button" class="btn btn-dashed">+ Add exercise</button>
+        </div>
+      </section>
+
+      <!-- PLANS -->
+      <section id="panel-plans" role="tabpanel" aria-labelledby="tab-plans" hidden class="panel animate-in">
+        <div class="row-between">
+          <div>
+            <h2>Programs &amp; custom routines</h2>
+            <p class="muted">Includes PPL, 5/3/1, GZCLP, Marathon Prep, and unlimited custom routines.</p>
+          </div>
+          <button id="open-routine-builder" type="button" class="btn btn-primary btn-sm">+ New custom routine</button>
+        </div>
+        <div id="plans-filter-row" class="pill-row"></div>
+        <div id="plans-grid" class="grid grid-2"></div>
+      </section>
+
+      <!-- NUTRITION -->
+      <section id="panel-nutrition" role="tabpanel" aria-labelledby="tab-nutrition" hidden class="panel animate-in">
+        <div class="row-between">
+          <div>
+            <h2>Adaptive nutrition &amp; macros</h2>
+            <p class="muted">Targets adjust gently from your body weight trend — calm, shame-free tracking.</p>
+          </div>
+          <input id="nutrition-day-input" type="date" class="select-sm" aria-label="Select nutrition date" />
+        </div>
+
+        <div class="grid grid-12">
+          <div class="card col-7 stack">
+            <div class="row-between">
+              <div>
+                <p class="eyebrow">Daily intake</p>
+                <h3 id="cal-headline" class="tabular">0 / 2,400 kcal</h3>
+              </div>
+              <span id="cal-remaining" class="badge">2,400 left</span>
+            </div>
+            <div id="macro-bars" class="stack-sm"></div>
+            <div class="divider-top">
+              <p class="field-label">1-tap protein &amp; meal presets</p>
+              <div class="quick-grid-4">
+                <button type="button" data-preset='{"label":"Whey Shake","calories":140,"protein":28,"carbs":3,"fat":2}' class="quick-tile preset-meal-btn"><strong>Whey Shake</strong><span>28g P · 140</span></button>
+                <button type="button" data-preset='{"label":"Greek Yogurt Bowl","calories":290,"protein":24,"carbs":36,"fat":6}' class="quick-tile preset-meal-btn"><strong>Yogurt Bowl</strong><span>24g P · 290</span></button>
+                <button type="button" data-preset='{"label":"Chicken & Rice","calories":540,"protein":48,"carbs":60,"fat":11}' class="quick-tile preset-meal-btn"><strong>Chicken &amp; Rice</strong><span>48g P · 540</span></button>
+                <button type="button" data-preset='{"label":"Eggs & Oats","calories":460,"protein":26,"carbs":52,"fat":16}' class="quick-tile preset-meal-btn"><strong>Eggs &amp; Oats</strong><span>26g P · 460</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card col-5 stack">
+            <div>
+              <p class="eyebrow">Adaptive calculator</p>
+              <h3>Recalculate weekly targets</h3>
+            </div>
+            <form id="macro-target-form" class="stack-sm">
+              <label class="field-group">
+                <span class="field-label">Body weight (lb)</span>
+                <input id="target-weight-input" type="number" step="0.5" min="70" max="450" value="175" class="input" />
+              </label>
+              <label class="field-group">
+                <span class="field-label">Primary goal</span>
+                <select id="target-goal-select" class="input">
+                  <option value="lose">Steady fat loss (-350 kcal)</option>
+                  <option value="maintain" selected>Maintain &amp; perform</option>
+                  <option value="build">Lean muscle gain (+250 kcal)</option>
+                </select>
+              </label>
+              <div class="row-between">
+                <span id="adaptive-trend-note" class="muted">Log weigh-ins to refine targets</span>
+                <button type="submit" class="btn btn-primary btn-sm">Update &amp; save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="grid grid-12">
+          <div class="card col-5 stack">
+            <h3>Log meal</h3>
+            <form id="meal-form" class="stack-sm">
+              <input id="meal-label" type="text" required placeholder="Meal name (e.g. Salmon salad)" class="input" />
+              <div class="grid grid-2">
+                <input id="meal-cal" type="number" required min="0" placeholder="kcal" class="input tabular" />
+                <input id="meal-p" type="number" required min="0" placeholder="Protein (g)" class="input tabular" />
+                <input id="meal-c" type="number" min="0" value="0" placeholder="Carbs (g)" class="input tabular" />
+                <input id="meal-f" type="number" min="0" value="0" placeholder="Fat (g)" class="input tabular" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Add to today's log</button>
+            </form>
+          </div>
+          <div class="card col-7 stack">
+            <div class="row-between">
+              <h3>Meals logged</h3>
+              <span id="meal-count-label" class="muted tabular">0 entries</span>
+            </div>
+            <div id="meal-list" class="list-divide"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROGRESS -->
+      <section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" hidden class="panel animate-in">
+        <div class="row-between">
+          <div>
+            <h2>Strength, recovery &amp; balance</h2>
+            <p id="sync-status-text" class="muted">Sign in with Google to sync your training across devices.</p>
+          </div>
+          <div class="btn-row">
+            <button id="export-csv-btn" type="button" class="btn btn-ghost btn-sm">Export CSV</button>
+            <button id="export-json-btn" type="button" class="btn btn-ghost btn-sm">Export JSON</button>
+          </div>
+        </div>
+
+        <div class="grid grid-4">
+          <div class="card kpi"><span class="muted">Total workouts</span><strong id="stat-total-workouts" class="tabular">0</strong></div>
+          <div class="card kpi"><span class="muted">Volume logged</span><strong id="stat-total-volume" class="tabular">0</strong></div>
+          <div class="card kpi"><span class="muted">Lifts tracked</span><strong id="stat-total-prs" class="tabular">0</strong></div>
+          <div class="card kpi"><span class="muted">Cardio / mobility</span><strong id="stat-cardio-mins" class="tabular">0 min</strong></div>
+        </div>
+
+        <div class="grid grid-12">
+          <div class="card col-7 stack">
+            <div class="row-between">
+              <div>
+                <h3>Estimated 1RM progression</h3>
+                <p class="muted">Epley formula from logged working sets</p>
+              </div>
+              <select id="chart-exercise-select" class="select-sm" aria-label="Select exercise"></select>
+            </div>
+            <div id="e1rm-chart-wrap" class="chart-wrap"></div>
+          </div>
+          <div class="card col-5 stack">
+            <div>
+              <h3>Muscle recovery readiness</h3>
+              <p class="muted">Hours since each muscle group was trained</p>
+            </div>
+            <div id="muscle-recovery-list" class="stack-sm"></div>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div>
+            <h3>Movement pattern balance</h3>
+            <p class="muted">Push, pull, squat, hinge, and core set balance</p>
+          </div>
+          <div id="movement-balance-grid" class="grid grid-5"></div>
+        </div>
+
+        <div class="card stack">
+          <h3>Workout history</h3>
+          <div id="history-list" class="list-divide"></div>
+        </div>
+      </section>
+
+      <!-- COMPARE -->
+      <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden class="panel animate-in">
+        <div>
+          <h2>Why Kinetik beats fragmented fitness apps</h2>
+          <p class="muted">Built around the strengths of Hevy, Strong, Fitbod, Boostcamp, JEFIT, MacroFactor &amp; Strava.</p>
+        </div>
+        <div class="card no-pad overflow-x">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="col-accent">Kinetik</th>
+                <th>Hevy</th>
+                <th>Strong</th>
+                <th>Fitbod</th>
+                <th>MacroFactor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Unlimited custom routines free</td><td class="ok">Included</td><td>4 cap</td><td>3 cap</td><td>Trial only</td><td>No lifting</td></tr>
+              <tr><td>PPL, 5/3/1, GZCLP &amp; Marathon Prep</td><td class="ok">Included</td><td>Basic</td><td>Manual</td><td>No fixed plan</td><td>No</td></tr>
+              <tr><td>Readiness-adjusted weights</td><td class="ok">Live check-in</td><td>No</td><td>No</td><td>Volume only</td><td>No</td></tr>
+              <tr><td>Built-in plate calculator</td><td class="ok">1-tap</td><td>Pro</td><td>Pro</td><td>Included</td><td>No</td></tr>
+              <tr><td>Quick-note text parser</td><td class="ok">Built-in</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+              <tr><td>Adaptive macro &amp; protein tracking</td><td class="ok">Built-in</td><td>No</td><td>No</td><td>No</td><td class="ok">Best-in-class</td></tr>
+              <tr><td>Installable PWA + CSV/JSON export</td><td class="ok">Free</td><td>CSV</td><td>CSV</td><td>Limited</td><td>No web app</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" class="toast"></div>
+
+  <!-- Native Dialogs -->
+  <dialog id="exercise-picker-dialog" closedby="any" aria-labelledby="picker-title">
+    <div class="dialog-head">
+      <h1 id="picker-title">Add exercise</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack-sm">
+      <input id="picker-search" type="search" autofocus placeholder="Search exercises..." class="input" />
+      <div id="picker-filters" class="pill-row"></div>
+      <div id="picker-list" class="dialog-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="plate-calc-dialog" closedby="any" aria-labelledby="plate-title">
+    <div class="dialog-head">
+      <div>
+        <h1 id="plate-title">Plate calculator</h1>
+        <p id="plate-subtitle" class="muted"></p>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="grid grid-2">
+        <label class="field-group">
+          <span class="field-label">Target (<span class="unit-txt">lb</span>)</span>
+          <input id="plate-target-input" type="number" step="2.5" min="0" class="input tabular" />
+        </label>
+        <label class="field-group">
+          <span class="field-label">Barbell (<span class="unit-txt">lb</span>)</span>
+          <input id="plate-bar-input" type="number" step="5" min="0" value="45" class="input tabular" />
+        </label>
+      </div>
+      <div id="plate-visual" class="plate-stage"></div>
+    </div>
+  </dialog>
+
+  <dialog id="summary-dialog" closedby="any" aria-labelledby="summary-title">
+    <div class="dialog-body stack center-text">
+      <div class="summary-check">✓</div>
+      <div>
+        <h1 id="summary-title">Session saved</h1>
+        <p id="summary-session-name" class="muted"></p>
+      </div>
+      <div id="summary-stats" class="grid grid-3"></div>
+      <div id="summary-prs" class="stack-sm"></div>
+      <form method="dialog"><button type="submit" autofocus class="btn btn-primary full">Done</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="routine-dialog" closedby="any" aria-labelledby="routine-dialog-title">
+    <div class="dialog-head">
+      <h1 id="routine-dialog-title">Create custom routine</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <form id="routine-form" class="dialog-body stack">
+      <div class="grid grid-2">
+        <label class="field-group">
+          <span class="field-label">Routine name</span>
+          <input id="routine-name-input" type="text" required placeholder="e.g. Friday Arms &amp; Shoulders" class="input" />
+        </label>
+        <label class="field-group">
+          <span class="field-label">Equipment</span>
+          <select id="routine-equip-input" class="input">
+            <option value="gym">Full Gym</option>
+            <option value="db">Dumbbells</option>
+            <option value="bw">Bodyweight</option>
+          </select>
+        </label>
+      </div>
+      <div class="field-group">
+        <span class="field-label">Select exercises</span>
+        <div id="routine-ex-checklist" class="checklist-grid"></div>
+      </div>
+      <div class="row-end">
+        <button type="button" id="cancel-routine-btn" class="btn btn-ghost btn-sm">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save routine</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

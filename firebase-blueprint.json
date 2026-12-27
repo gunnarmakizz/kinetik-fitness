@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "Workout": {
+      "title": "Workout",
+      "description": "A logged strength or cardio/mobility session owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the owner", "maxLength": 128 },
+        "name": { "type": "string", "description": "Workout name", "maxLength": 120 },
+        "date": { "type": "string", "description": "ISO timestamp of workout completion", "maxLength": 64 },
+        "durationSec": { "type": "number", "description": "Duration in seconds" },
+        "type": { "type": "string", "description": "strength or cardio", "maxLength": 20 },
+        "exercises": { "type": "array", "description": "Logged exercise entries with sets" }
+      },
+      "required": ["ownerId", "name", "date", "durationSec", "type", "exercises"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "A custom user-created workout routine.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the owner", "maxLength": 128 },
+        "name": { "type": "string", "description": "Routine title", "maxLength": 100 },
+        "equip": { "type": "string", "description": "gym, db, or bw", "maxLength": 20 },
+        "estMin": { "type": "number", "description": "Estimated duration in minutes" },
+        "tag": { "type": "string", "description": "Category tag", "maxLength": 40 },
+        "items": { "type": "array", "description": "Ordered exercise targets" },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 64 }
+      },
+      "required": ["ownerId", "name", "equip", "items"]
+    },
+    "NutritionLog": {
+      "title": "NutritionLog",
+      "description": "A logged meal or macro entry for a specific day.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the owner", "maxLength": 128 },
+        "day": { "type": "string", "description": "YYYY-MM-DD date key", "maxLength": 16 },
+        "label": { "type": "string", "description": "Meal or food label", "maxLength": 120 },
+        "calories": { "type": "number", "description": "Kilocalories" },
+        "protein": { "type": "number", "description": "Protein grams" },
+        "carbs": { "type": "number", "description": "Carb grams" },
+        "fat": { "type": "number", "description": "Fat grams" },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 64 }
+      },
+      "required": ["ownerId", "day", "label", "calories", "protein", "carbs", "fat"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User preferences including units, weekly goal, readiness, and macro targets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID matching document ID", "maxLength": 128 },
+        "unit": { "type": "string", "description": "lb or kg", "maxLength": 4 },
+        "weeklyGoal": { "type": "number", "description": "Target workouts per week (1-7)" },
+        "equip": { "type": "string", "description": "Default equipment filter", "maxLength": 20 },
+        "bodyWeightLb": { "type": "number", "description": "Current body weight in lb" },
+        "macroGoal": { "type": "string", "description": "lose, maintain, or build", "maxLength": 20 },
+        "calorieTarget": { "type": "number", "description": "Daily calorie target" },
+        "proteinTarget": { "type": "number", "description": "Daily protein target in grams" },
+        "carbsTarget": { "type": "number", "description": "Daily carb target in grams" },
+        "fatTarget": { "type": "number", "description": "Daily fat target in grams" },
+        "weightHistory": { "type": "array", "description": "Recent weigh-ins for trend adaptation" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp", "maxLength": 64 }
+      },
+      "required": ["ownerId", "unit", "weeklyGoal"]
+    }
+  },
+  "firestore": {
+    "/workouts/{workoutId}": {
+      "schema": "Workout",
+      "description": "User-owned strength and cardio workout history."
+    },
+    "/routines/{routineId}": {
+      "schema": "Routine",
+      "description": "User-owned custom workout routines."
+    },
+    "/nutritionLogs/{logId}": {
+      "schema": "NutritionLog",
+      "description": "User-owned daily meal and macro entries."
+    },
+    "/userSettings/{userId}": {
+      "schema": "UserSettings",
+      "description": "Per-user training, unit, and adaptive nutrition targets."
+    }
+  }
+}

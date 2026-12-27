@@ -1,0 +1,232 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// All collections are strictly single-owner, flat top-level collections.
+// No admin role or cross-user read access is defined.
+// Default deny applies to all other paths and subcollections.
+//
+// Collection: /workouts/{workoutId}
+// Document ID: auto-generated Firestore ID
+// Fields:
+//   - ownerId: string (required, immutable, == auth.uid, 1..128) - owner UID
+//   - name: string (required, 1..120) - workout name
+//   - date: string (required, 1..64) - ISO timestamp of workout completion
+//   - durationSec: number (required, 0..86400) - duration in seconds
+//   - type: string (required, in ['strength', 'cardio']) - session type
+//   - exercises: list (required, size <= 40) - logged exercise entries
+//
+// Collection: /routines/{routineId}
+// Document ID: auto-generated Firestore ID
+// Fields:
+//   - ownerId: string (required, immutable, == auth.uid, 1..128) - owner UID
+//   - name: string (required, 1..100) - routine title
+//   - equip: string (required, in ['gym', 'db', 'bw']) - equipment tier
+//   - items: list (required, 1..40) - ordered exercise targets
+//   - estMin: number (optional, 1..300) - estimated duration in minutes
+//   - tag: string (optional, <= 40) - category tag
+//   - createdAt: string (optional, <= 64) - ISO creation timestamp
+//
+// Collection: /nutritionLogs/{logId}
+// Document ID: auto-generated Firestore ID
+// Fields:
+//   - ownerId: string (required, immutable, == auth.uid, 1..128) - owner UID
+//   - day: string (required, matches YYYY-MM-DD) - date key
+//   - label: string (required, 1..120) - meal or food label
+//   - calories: number (required, 0..15000) - kilocalories
+//   - protein: number (required, 0..1000) - protein grams
+//   - carbs: number (required, 0..2000) - carbohydrate grams
+//   - fat: number (required, 0..1000) - fat grams
+//   - createdAt: string (optional, <= 64) - ISO creation timestamp
+//
+// Collection: /userSettings/{userId}
+// Document ID: Firebase Auth UID (must equal request.auth.uid)
+// Fields:
+//   - ownerId: string (required, immutable, == userId && == auth.uid, 1..128)
+//   - unit: string (required, in ['lb', 'kg']) - display weight unit
+//   - weeklyGoal: number (required, 1..7) - target workouts per week
+//   - equip: string (optional, in ['gym', 'db', 'bw']) - default equipment
+//   - bodyWeightLb: number (optional, 50..600) - current body weight in lb
+//   - macroGoal: string (optional, in ['lose', 'maintain', 'build'])
+//   - calorieTarget: number (optional, 800..10000) - daily calorie target
+//   - proteinTarget: number (optional, 20..500) - daily protein target (g)
+//   - carbsTarget: number (optional, 0..1500) - daily carb target (g)
+//   - fatTarget: number (optional, 10..400) - daily fat target (g)
+//   - weightHistory: list (optional, size <= 60) - recent weigh-ins
+//   - updatedAt: string (optional, <= 64) - ISO update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isResourceOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidStringRange(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    function isValidOptionalStringMax(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNumberRange(value, minVal, maxVal) {
+      return value is number && value >= minVal && value <= maxVal;
+    }
+
+    function isValidOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) || isValidNumberRange(data[field], minVal, maxVal);
+    }
+
+    function isValidDayKey(day) {
+      return day is string && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidWorkout(data) {
+      return hasOnlyAllowedFields(['ownerId', 'name', 'date', 'durationSec', 'type', 'exercises']) &&
+             hasRequiredFields(['ownerId', 'name', 'date', 'durationSec', 'type', 'exercises']) &&
+             isValidStringRange(data.ownerId, 1, 128) &&
+             isValidStringRange(data.name, 1, 120) &&
+             isValidStringRange(data.date, 1, 64) &&
+             isValidNumberRange(data.durationSec, 0, 86400) &&
+             data.type in ['strength', 'cardio'] &&
+             data.exercises is list && data.exercises.size() <= 40;
+    }
+
+    function isValidRoutine(data) {
+      return hasOnlyAllowedFields(['ownerId', 'name', 'equip', 'estMin', 'tag', 'items', 'createdAt']) &&
+             hasRequiredFields(['ownerId', 'name', 'equip', 'items']) &&
+             isValidStringRange(data.ownerId, 1, 128) &&
+             isValidStringRange(data.name, 1, 100) &&
+             data.equip in ['gym', 'db', 'bw'] &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
+             isValidOptionalNumberRange(data, 'estMin', 1, 300) &&
+             isValidOptionalStringMax(data, 'tag', 40) &&
+             isValidOptionalStringMax(data, 'createdAt', 64);
+    }
+
+    function isValidNutritionLog(data) {
+      return hasOnlyAllowedFields(['ownerId', 'day', 'label', 'calories', 'protein', 'carbs', 'fat', 'createdAt']) &&
+             hasRequiredFields(['ownerId', 'day', 'label', 'calories', 'protein', 'carbs', 'fat']) &&
+             isValidStringRange(data.ownerId, 1, 128) &&
+             isValidDayKey(data.day) &&
+             isValidStringRange(data.label, 1, 120) &&
+             isValidNumberRange(data.calories, 0, 15000) &&
+             isValidNumberRange(data.protein, 0, 1000) &&
+             isValidNumberRange(data.carbs, 0, 2000) &&
+             isValidNumberRange(data.fat, 0, 1000) &&
+             isValidOptionalStringMax(data, 'createdAt', 64);
+    }
+
+    function isValidUserSettings(data, userId) {
+      return hasOnlyAllowedFields([
+               'ownerId', 'unit', 'weeklyGoal', 'equip', 'bodyWeightLb',
+               'macroGoal', 'calorieTarget', 'proteinTarget', 'carbsTarget',
+               'fatTarget', 'weightHistory', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['ownerId', 'unit', 'weeklyGoal']) &&
+             isValidStringRange(data.ownerId, 1, 128) &&
+             data.ownerId == userId &&
+             data.ownerId == request.auth.uid &&
+             data.unit in ['lb', 'kg'] &&
+             isValidNumberRange(data.weeklyGoal, 1, 7) &&
+             (!('equip' in data) || data.equip in ['gym', 'db', 'bw']) &&
+             isValidOptionalNumberRange(data, 'bodyWeightLb', 50, 600) &&
+             (!('macroGoal' in data) || data.macroGoal in ['lose', 'maintain', 'build']) &&
+             isValidOptionalNumberRange(data, 'calorieTarget', 800, 10000) &&
+             isValidOptionalNumberRange(data, 'proteinTarget', 20, 500) &&
+             isValidOptionalNumberRange(data, 'carbsTarget', 0, 1500) &&
+             isValidOptionalNumberRange(data, 'fatTarget', 10, 400) &&
+             (!('weightHistory' in data) || (data.weightHistory is list && data.weightHistory.size() <= 60)) &&
+             isValidOptionalStringMax(data, 'updatedAt', 64);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /workouts/{workoutId} {
+      allow get: if isResourceOwner();
+      allow list: if isResourceOwner();
+      allow delete: if isResourceOwner();
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       isValidWorkout(request.resource.data);
+      allow update: if isResourceOwner() &&
+                       areImmutableFieldsUnchanged(['ownerId']) &&
+                       isValidWorkout(request.resource.data);
+    }
+
+    match /routines/{routineId} {
+      allow get: if isResourceOwner();
+      allow list: if isResourceOwner();
+      allow delete: if isResourceOwner();
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       isValidRoutine(request.resource.data);
+      allow update: if isResourceOwner() &&
+                       areImmutableFieldsUnchanged(['ownerId']) &&
+                       isValidRoutine(request.resource.data);
+    }
+
+    match /nutritionLogs/{logId} {
+      allow get: if isResourceOwner();
+      allow list: if isResourceOwner();
+      allow delete: if isResourceOwner();
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       isValidNutritionLog(request.resource.data);
+      allow update: if isResourceOwner() &&
+                       areImmutableFieldsUnchanged(['ownerId']) &&
+                       isValidNutritionLog(request.resource.data);
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidUserSettings(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       areImmutableFieldsUnchanged(['ownerId']) &&
+                       isValidUserSettings(request.resource.data, userId);
+    }
+
+    // Default deny for all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

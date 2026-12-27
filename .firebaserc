@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "brilliant-text-14flp",
+    "production": "brilliant-text-14flp"
+  }
+}
