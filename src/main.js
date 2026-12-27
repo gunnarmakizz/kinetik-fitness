@@ -2,6 +2,7 @@ import {
   collection,
   addDoc,
   deleteDoc,
+  getDocs,
   doc,
   setDoc,
   onSnapshot,
@@ -9,6 +10,7 @@ import {
   where,
   orderBy
 } from 'firebase/firestore';
+import { deleteUser } from 'firebase/auth';
 import {
   auth,
   db,
@@ -308,9 +310,9 @@ function getReadinessInfo() {
   const { sleep, energy, soreness } = state.readiness;
   const sum = sleep + energy + soreness;
   const score = Math.round(((sum - 3) / 6) * 58 + 40);
-  if (score >= 76) return { score, mode: 'Push Day', color: 'var(--success)', factor: 1.0, addInc: true, delta: state.unit === 'kg' ? '+1–2.5 kg target' : '+2.5–5 lb target', note: 'Recovery looks strong — nudge top sets up slightly or add 1 rep.' };
+  if (score >= 76) return { score, mode: 'Push Day', color: 'var(--success-text)', factor: 1.0, addInc: true, delta: state.unit === 'kg' ? '+1–2.5 kg target' : '+2.5–5 lb target', note: 'Recovery looks strong — nudge top sets up slightly or add 1 rep.' };
   if (score >= 56) return { score, mode: 'Steady Day', color: 'var(--primary)', factor: 1.0, addInc: false, delta: 'Match baseline', note: 'Maintain your baseline weights with crisp technique (1–2 RIR).' };
-  return { score, mode: 'Recovery Day', color: 'var(--warning)', factor: 0.9, addInc: false, delta: '-10% load · -1 set', note: 'Dialing intensity down today keeps momentum alive without overtraining.' };
+  return { score, mode: 'Recovery Day', color: 'var(--warning-text)', factor: 0.9, addInc: false, delta: '-10% load · -1 set', note: 'Dialing intensity down today keeps momentum alive without overtraining.' };
 }
 
 function getLastPerformance(exId) {
@@ -502,6 +504,8 @@ function renderToday() {
   }
 
   document.getElementById('live-dot').hidden = !state.activeSession;
+  const headerCta = document.getElementById('header-start-btn');
+  if (headerCta) headerCta.textContent = state.activeSession ? 'Resume Workout' : 'Start Workout';
 }
 
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
@@ -668,12 +672,25 @@ function setTrainEmpty(empty) {
   const panel = document.getElementById('panel-train');
   let note = document.getElementById('train-empty');
   if (!note) {
-    note = document.createElement('p');
+    note = document.createElement('div');
     note.id = 'train-empty';
-    note.className = 'card muted';
-    note.style.cssText = 'text-align:center;padding:32px 18px;font-size:13.5px';
-    note.textContent = 'No workout running. Tap Start Workout above, or pick one in Plans.';
+    note.className = 'card train-empty-card stack';
+    note.innerHTML = `
+      <div>
+        <h3>No workout running</h3>
+        <p class="muted" style="margin-top:4px">Start your recommended session for today or choose a structured plan.</p>
+      </div>
+      <div class="btn-row wrap" style="justify-content:center">
+        <button id="empty-start-btn" type="button" class="btn btn-primary btn-sm">Start Workout</button>
+        <button id="empty-plans-btn" type="button" class="btn btn-ghost btn-sm">Browse Plans</button>
+      </div>
+    `;
     panel.appendChild(note);
+    note.querySelector('#empty-start-btn').addEventListener('click', () => {
+      const options = getFilteredRoutines();
+      startSessionFromRoutine(options[state.recIndex % options.length]);
+    });
+    note.querySelector('#empty-plans-btn').addEventListener('click', () => switchTab('plans'));
   }
   [...panel.children].forEach((c) => {
     c.hidden = c === note ? !empty : empty;
@@ -688,6 +705,8 @@ function renderTrain() {
   setTrainEmpty(false);
   document.getElementById('active-session-title').textContent = state.activeSession.name;
   document.getElementById('live-dot').hidden = false;
+  const headerCta = document.getElementById('header-start-btn');
+  if (headerCta) headerCta.textContent = 'Resume Workout';
   startSessionClock();
   updateSessionMetrics();
   updateRestUI();
@@ -698,19 +717,20 @@ function renderTrain() {
     const ex = EX_MAP[exEntry.id] || { id: exEntry.id, name: exEntry.id, muscle: 'Custom', barbell: false, rest: 90 };
     const lastSets = getLastPerformance(ex.id);
     const target = getSmartTarget(ex.id, 8);
+    const nextPending = exEntry.sets.find((s) => !s.done) || exEntry.sets[0];
     const card = document.createElement('div');
     card.className = 'ex-card';
 
     const rows = exEntry.sets.map((s, sIdx) => {
       const prev = lastSets && lastSets[sIdx] ? `${fmtWeight(lastSets[sIdx].w)}×${lastSets[sIdx].r}` : '—';
       return `<tr class="${s.done ? 'set-done' : ''}">
-        <td style="padding:8px 10px 8px 16px;font-weight:600" class="tabular">${sIdx + 1}</td>
-        <td style="padding:8px" class="muted tabular">${prev}</td>
-        <td style="padding:8px"><input type="number" step="2.5" min="0" value="${fmtWeight(s.w)}" data-ex="${exIdx}" data-set="${sIdx}" data-field="w" class="set-input" aria-label="Weight set ${sIdx + 1}" /></td>
-        <td style="padding:8px"><input type="number" step="1" min="0" value="${s.r}" data-ex="${exIdx}" data-set="${sIdx}" data-field="r" class="set-input sm" aria-label="Reps set ${sIdx + 1}" /></td>
-        <td style="padding:8px"><input type="number" step="1" min="0" max="5" value="${s.rir ?? 2}" data-ex="${exIdx}" data-set="${sIdx}" data-field="rir" class="set-input sm" aria-label="RIR set ${sIdx + 1}" /></td>
-        <td style="padding:8px 16px 8px 8px;text-align:right">
-          <button type="button" data-toggle-done="${exIdx}:${sIdx}" data-rest="${ex.rest || 90}" aria-pressed="${s.done}" class="check-btn">✓</button>
+        <td class="cell-num tabular">${sIdx + 1}</td>
+        <td class="cell-prev muted tabular">${prev}</td>
+        <td class="cell-input"><input type="number" inputmode="decimal" step="2.5" min="0" value="${fmtWeight(s.w)}" data-ex="${exIdx}" data-set="${sIdx}" data-field="w" class="set-input" aria-label="Weight set ${sIdx + 1}" /></td>
+        <td class="cell-input"><input type="number" inputmode="numeric" step="1" min="0" value="${s.r}" data-ex="${exIdx}" data-set="${sIdx}" data-field="r" class="set-input sm" aria-label="Reps set ${sIdx + 1}" /></td>
+        <td class="cell-input"><input type="number" inputmode="numeric" step="1" min="0" max="5" value="${s.rir ?? 2}" data-ex="${exIdx}" data-set="${sIdx}" data-field="rir" class="set-input sm" aria-label="RIR set ${sIdx + 1}" /></td>
+        <td class="cell-done">
+          <button type="button" data-toggle-done="${exIdx}:${sIdx}" data-rest="${ex.rest || 90}" aria-pressed="${s.done}" aria-label="Mark set ${sIdx + 1} complete" class="check-btn">✓</button>
         </td>
       </tr>`;
     }).join('');
@@ -718,16 +738,16 @@ function renderTrain() {
     card.innerHTML = `
       <div class="ex-card-head">
         <div>
-          <div class="badge-row"><h3>${ex.name}</h3><span class="badge">${ex.muscle}</span></div>
+          <div class="badge-row"><h3>${esc(ex.name)}</h3><span class="badge">${ex.muscle}</span></div>
           <p class="muted tabular">Target: <strong style="color:var(--foreground)">${target.label}</strong></p>
         </div>
         <div class="btn-row">
-          ${ex.barbell ? `<button type="button" data-plate-w="${exEntry.sets[0]?.w || 135}" data-plate-name="${ex.name}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
+          ${ex.barbell ? `<button type="button" data-plate-w="${nextPending?.w || 135}" data-plate-name="${esc(ex.name)}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
           <button type="button" data-rm-ex="${exIdx}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
         </div>
       </div>
       <div class="overflow-x">
-        <table class="data-table">
+        <table class="data-table train-table">
           <thead><tr><th>Set</th><th>Prev</th><th>${state.unit}</th><th>Reps</th><th>RIR</th><th style="text-align:right">Done</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
@@ -783,7 +803,12 @@ document.getElementById('active-exercises-container').addEventListener('click', 
     return;
   }
   const rmEx = e.target.closest('[data-rm-ex]');
-  if (rmEx) { state.activeSession.exercises.splice(Number(rmEx.dataset.rmEx), 1); renderTrain(); return; }
+  if (rmEx) {
+    if (!confirmTap(rmEx)) return;
+    state.activeSession.exercises.splice(Number(rmEx.dataset.rmEx), 1);
+    renderTrain();
+    return;
+  }
   const plateBtn = e.target.closest('.open-plate-btn');
   if (plateBtn) openPlateCalculator(Number(plateBtn.dataset.plateW), plateBtn.dataset.plateName);
 });
@@ -909,7 +934,8 @@ function renderPlateMath() {
   document.getElementById('plate-visual').innerHTML = target <= bar
     ? `<p class="muted">Empty ${bar} ${state.unit} barbell.</p>`
     : `<div class="muted">Per side: <strong style="color:var(--foreground)">${chosen.join(' + ') || '0'} ${state.unit}</strong></div>
-       <div class="plate-bar">${chosen.map((p) => { const idx = plates.indexOf(p); return `<div class="plate-chip" style="height:${Math.max(30, 58 - idx * 5)}px;background:${colors[idx % colors.length]}">${p}</div>`; }).join('')}</div>`;
+       <div class="plate-bar">${chosen.map((p) => { const idx = plates.indexOf(p); return `<div class="plate-chip" style="height:${Math.max(30, 58 - idx * 5)}px;background:${colors[idx % colors.length]}">${p}</div>`; }).join('')}</div>
+       ${perSide > 0.05 ? `<p class="muted" style="margin-top:8px">Short by ${perSide.toFixed(2)} ${state.unit} per side (rounded to smallest plate).</p>` : ''}`;
 }
 function openPlateCalculator(weightLb, name) {
   document.getElementById('plate-subtitle').textContent = name;
@@ -1072,10 +1098,18 @@ function renderNutrition() {
       const dm = state.nutritionLogs.filter((m) => m.day === d);
       const dCal = Math.round(dm.reduce((s, m) => s + (Number(m.calories) || 0), 0));
       const dPro = Math.round(dm.reduce((s, m) => s + (Number(m.protein) || 0), 0));
-      return `<div><strong>${esc(d)}</strong><span class="muted tabular">${dCal.toLocaleString()} kcal · ${dPro}g protein</span></div>`;
+      return `<button type="button" class="history-row-btn" data-jump-day="${esc(d)}"><strong>${esc(d)}</strong><span class="muted tabular">${dCal.toLocaleString()} kcal · ${dPro}g protein</span></button>`;
     }).join('') : `<div><span class="muted">No past days logged yet.</span></div>`;
   }
 }
+
+document.getElementById('nutrition-history')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-jump-day]');
+  if (!b) return;
+  state.selectedDay = b.dataset.jumpDay;
+  renderNutrition();
+  showToast(`Viewing ${state.selectedDay}`);
+});
 
 document.getElementById('nutrition-day-input').addEventListener('change', (e) => {
   state.selectedDay = e.target.value || dayKey();
@@ -1119,7 +1153,7 @@ document.querySelectorAll('.preset-meal-btn').forEach((btn) => {
 
 document.getElementById('meal-list').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-del-meal]');
-  if (!b) return;
+  if (!b || !confirmTap(b)) return;
   try {
     await deleteDoc(doc(db, 'nutritionLogs', b.dataset.delMeal));
     showToast('Meal removed');
@@ -1214,7 +1248,7 @@ function renderProgress() {
     ? state.workouts.map((h) => {
       const d = new Date(h.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
       const sum = h.type === 'strength' ? (h.exercises || []).map((e) => `${EX_MAP[e.id]?.name || e.id} (${(e.sets || []).length})`).join(', ') : 'Cardio / mobility';
-      return `<div><div><strong>${h.name}</strong><div class="muted">${sum}</div></div><span class="muted tabular">${d} · ${Math.round((h.durationSec || 0) / 60)} min</span></div>`;
+      return `<div><div><strong>${esc(h.name)}</strong><div class="muted">${esc(sum)}</div></div><span class="muted tabular">${d} · ${Math.round((h.durationSec || 0) / 60)} min</span></div>`;
     }).join('')
     : `<div><span class="muted">No workouts logged yet. Start a session in Train!</span></div>`;
 }
@@ -1237,6 +1271,7 @@ function drawE1RMChart(exId) {
   const xStep = pts.length > 1 ? (w - padL - padR) / (pts.length - 1) : 0;
   const coords = pts.map((p, i) => ({ x: pts.length > 1 ? padL + i * xStep : w / 2, y: padT + (1 - (p.val - minV) / span) * (h - padT - padB), ...p }));
   const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const labelStride = coords.length > 6 ? 2 : 1;
   wrap.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
       <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3 3" />
@@ -1244,7 +1279,7 @@ function drawE1RMChart(exId) {
       <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(maxV)}</text>
       <text x="${padL - 6}" y="${h - padB + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(minV)}</text>
       ${coords.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-      ${coords.map((c) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" /><text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text><text x="${c.x}" y="${h - 8}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${c.date}</text>`).join('')}
+      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" /><text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>${i % labelStride === 0 || i === coords.length - 1 ? `<text x="${c.x}" y="${h - 8}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${c.date}</text>` : ''}`).join('')}
     </svg>`;
 }
 document.getElementById('chart-exercise-select').addEventListener('change', (e) => drawE1RMChart(e.target.value));
@@ -1269,6 +1304,38 @@ document.getElementById('export-csv-btn').addEventListener('click', () => {
 document.getElementById('export-json-btn').addEventListener('click', () => {
   downloadFile('kinetik-backup.json', JSON.stringify({ workouts: state.workouts, customRoutines: state.customRoutines, nutritionLogs: state.nutritionLogs, settings: state.settings }, null, 2), 'application/json');
   showToast('Exported JSON backup');
+});
+
+document.getElementById('delete-account-btn')?.addEventListener('click', async (ev) => {
+  const user = auth.currentUser;
+  if (!user) { showToast('Sign in first to manage your account'); return; }
+  if (!confirmTap(ev.currentTarget)) return;
+  try {
+    showToast('Deleting account data...');
+    const uid = user.uid;
+    for (const col of ['workouts', 'routines', 'nutritionLogs']) {
+      const snap = await getDocs(query(collection(db, col), where('ownerId', '==', uid)));
+      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, col, d.id))));
+    }
+    await deleteDoc(doc(db, 'userSettings', uid)).catch(() => {});
+    await deleteUser(user);
+    state.workouts = [];
+    state.customRoutines = [];
+    state.nutritionLogs = [];
+    state.activeSession = null;
+    clearInterval(sessionTick);
+    pauseRestTimer();
+    renderAll();
+    switchTab('today');
+    showToast('Account & data deleted');
+  } catch (err) {
+    if (err?.code === 'auth/requires-recent-login') {
+      showToast('Please sign out and sign back in, then retry deletion');
+    } else {
+      console.error('Delete account error:', err);
+      showToast('Could not delete account right now');
+    }
+  }
 });
 
 function renderAll() {

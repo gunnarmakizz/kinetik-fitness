@@ -1,5 +1,13 @@
-const CACHE_NAME = 'kinetik-shell-v4';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/privacy.html'];
+const CACHE_NAME = 'kinetik-shell-v5';
+const APP_SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
+  '/privacy.html'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -24,7 +32,15 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        if (res.ok && (url.pathname === '/' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.svg'))) {
+        const shouldCache = res.ok && (
+          url.pathname === '/' ||
+          url.pathname.endsWith('.js') ||
+          url.pathname.endsWith('.css') ||
+          url.pathname.endsWith('.svg') ||
+          url.pathname.endsWith('.png') ||
+          url.pathname.endsWith('.html')
+        );
+        if (shouldCache) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }

@@ -65,7 +65,7 @@
                 <p class="muted">No brittle daily streaks. Rest days count toward your week.</p>
               </div>
               <div class="ring-wrap">
-                <svg viewBox="0 0 80 80" class="ring-svg">
+                <svg viewBox="0 0 80 80" class="ring-svg" aria-hidden="true">
                   <circle cx="40" cy="40" r="32" fill="none" stroke="var(--border)" stroke-width="8" />
                   <circle id="week-ring-arc" cx="40" cy="40" r="32" fill="none" stroke="var(--primary)" stroke-width="8" stroke-linecap="round" stroke-dasharray="201.06" stroke-dashoffset="201.06" />
                 </svg>
@@ -108,7 +108,7 @@
             <div class="grid grid-3">
               <div class="field-group">
                 <span class="field-label">Sleep quality</span>
-                <div class="pill-group" data-readiness-group="sleep">
+                <div class="pill-group" role="group" aria-label="Sleep quality" data-readiness-group="sleep">
                   <button type="button" data-val="1" aria-pressed="false" class="pill-btn">Poor</button>
                   <button type="button" data-val="2" aria-pressed="false" class="pill-btn">OK</button>
                   <button type="button" data-val="3" aria-pressed="true" class="pill-btn">Great</button>
@@ -116,7 +116,7 @@
               </div>
               <div class="field-group">
                 <span class="field-label">Energy level</span>
-                <div class="pill-group" data-readiness-group="energy">
+                <div class="pill-group" role="group" aria-label="Energy level" data-readiness-group="energy">
                   <button type="button" data-val="1" aria-pressed="false" class="pill-btn">Low</button>
                   <button type="button" data-val="2" aria-pressed="true" class="pill-btn">Solid</button>
                   <button type="button" data-val="3" aria-pressed="false" class="pill-btn">High</button>
@@ -124,7 +124,7 @@
               </div>
               <div class="field-group">
                 <span class="field-label">Soreness</span>
-                <div class="pill-group" data-readiness-group="soreness">
+                <div class="pill-group" role="group" aria-label="Soreness" data-readiness-group="soreness">
                   <button type="button" data-val="1" aria-pressed="false" class="pill-btn">High</button>
                   <button type="button" data-val="2" aria-pressed="true" class="pill-btn">Mild</button>
                   <button type="button" data-val="3" aria-pressed="false" class="pill-btn">Fresh</button>
@@ -198,7 +198,7 @@
         <div class="card row-between">
           <div>
             <div class="badge-row">
-              <span class="live-dot"></span>
+              <span class="live-dot" aria-hidden="true"></span>
               <h2 id="active-session-title">Active Session</h2>
             </div>
             <div class="meta-row tabular">
@@ -207,14 +207,14 @@
               <span>Sets: <strong id="session-sets-count">0 / 0</strong></span>
             </div>
           </div>
-          <div class="btn-row">
+          <div class="btn-row wrap">
             <button id="sound-toggle-btn" type="button" class="btn btn-ghost btn-sm">Chime: <strong id="sound-status">On</strong></button>
             <button id="discard-session-btn" type="button" class="btn btn-ghost btn-sm btn-danger-hover">Discard</button>
             <button id="finish-session-btn" type="button" class="btn btn-primary btn-sm">Finish &amp; Save</button>
           </div>
         </div>
 
-        <div class="card row-between">
+        <div class="card row-between rest-card">
           <div class="rest-readout">
             <span class="muted">Rest timer</span>
             <strong id="rest-countdown" class="tabular rest-time">01:30</strong>
@@ -225,8 +225,8 @@
             <button type="button" data-rest-preset="90" class="btn btn-ghost btn-xs tabular rest-preset">90s</button>
             <button type="button" data-rest-preset="120" class="btn btn-ghost btn-xs tabular rest-preset">120s</button>
             <button type="button" data-rest-preset="180" class="btn btn-ghost btn-xs tabular rest-preset">180s</button>
-            <button id="rest-minus" type="button" class="btn btn-ghost btn-xs tabular">-15s</button>
-            <button id="rest-plus" type="button" class="btn btn-ghost btn-xs tabular">+15s</button>
+            <button id="rest-minus" type="button" class="btn btn-ghost btn-xs tabular" aria-label="Subtract 15 seconds">-15s</button>
+            <button id="rest-plus" type="button" class="btn btn-ghost btn-xs tabular" aria-label="Add 15 seconds">+15s</button>
             <button id="rest-toggle" type="button" class="btn btn-secondary btn-xs">Start</button>
           </div>
         </div>
@@ -295,7 +295,7 @@
             </div>
             <form id="macro-target-form" class="stack-sm">
               <label class="field-group">
-                <span class="field-label">Body weight (lb)</span>
+                <span class="field-label">Body weight (<span class="unit-txt">lb</span>)</span>
                 <input id="target-weight-input" type="number" step="0.5" min="70" max="450" value="175" class="input" />
               </label>
               <label class="field-group">
@@ -318,12 +318,12 @@
           <div class="card col-5 stack">
             <h3>Log meal</h3>
             <form id="meal-form" class="stack-sm">
-              <input id="meal-label" type="text" required placeholder="Meal name (e.g. Salmon salad)" class="input" />
+              <input id="meal-label" type="text" required aria-label="Meal name" placeholder="Meal name (e.g. Salmon salad)" class="input" />
               <div class="grid grid-2">
-                <input id="meal-cal" type="number" required min="0" placeholder="kcal" class="input tabular" />
-                <input id="meal-p" type="number" required min="0" placeholder="Protein (g)" class="input tabular" />
-                <input id="meal-c" type="number" min="0" value="0" placeholder="Carbs (g)" class="input tabular" />
-                <input id="meal-f" type="number" min="0" value="0" placeholder="Fat (g)" class="input tabular" />
+                <input id="meal-cal" type="number" inputmode="numeric" required min="0" aria-label="Calories" placeholder="kcal" class="input tabular" />
+                <input id="meal-p" type="number" inputmode="numeric" required min="0" aria-label="Protein (g)" placeholder="Protein (g)" class="input tabular" />
+                <input id="meal-c" type="number" inputmode="numeric" min="0" value="0" aria-label="Carbs (g)" placeholder="Carbs (g)" class="input tabular" />
+                <input id="meal-f" type="number" inputmode="numeric" min="0" value="0" aria-label="Fat (g)" placeholder="Fat (g)" class="input tabular" />
               </div>
               <button type="submit" class="btn btn-primary btn-sm">Add to today's log</button>
             </form>
@@ -395,6 +395,11 @@
           <h3>Workout history</h3>
           <div id="history-list" class="list-divide"></div>
         </div>
+
+        <div class="card row-between danger-zone">
+          <h3>Account &amp; Data</h3>
+          <button id="delete-account-btn" type="button" class="btn btn-ghost btn-sm btn-danger-hover">Delete account &amp; data</button>
+        </div>
       </section>
 
       <!-- COMPARE -->
@@ -447,7 +452,7 @@
       <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
     </div>
     <div class="dialog-body stack-sm">
-      <input id="picker-search" type="search" autofocus placeholder="Search exercises..." class="input" />
+      <input id="picker-search" type="search" autofocus aria-label="Search exercises" placeholder="Search exercises..." class="input" />
       <div id="picker-filters" class="pill-row"></div>
       <div id="picker-list" class="dialog-list"></div>
     </div>
