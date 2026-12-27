@@ -9,10 +9,14 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
     "express": "^4.21.2",
     "firebase": "^11.4.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/ios": "^9.2.1",
     "vite": "^6.2.0"
   }
 }

@@ -8,3 +8,5 @@ coverage/
 *.map
 *.d.ts
 *.tsbuildinfo
+android/
+ios/

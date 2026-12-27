@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kinetik-shell-v2';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'kinetik-shell-v3';
+const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/privacy.html'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

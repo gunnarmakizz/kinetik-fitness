@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kinetik</string>
+    <string name="title_activity_main">Kinetik</string>
+    <string name="package_name">run.cloud.kinetik.app</string>
+    <string name="custom_url_scheme">run.cloud.kinetik.app</string>
+</resources>
