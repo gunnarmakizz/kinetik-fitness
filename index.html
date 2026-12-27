@@ -47,6 +47,7 @@
       <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn">Plans</button>
       <button type="button" role="tab" id="tab-food" aria-selected="false" aria-controls="panel-food" data-tab="food" class="tab-btn">Food</button>
       <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn">Progress</button>
+      <button type="button" role="tab" id="tab-plusultra" aria-selected="false" aria-controls="panel-plusultra" data-tab="plusultra" class="tab-btn tab-plus-ultra" hidden>Plus Ultra</button>
     </nav>
 
     <main>
@@ -95,13 +96,20 @@
           </div>
 
           <div class="card compact-card stack-sm">
-            <span class="eyebrow">How do you feel?</span>
+            <div class="row-between">
+              <span class="eyebrow">How do you feel?</span>
+              <span id="strong-streak-text" class="streak-chip tabular"></span>
+            </div>
             <div class="pill-group" role="group" aria-label="Daily readiness">
               <button type="button" data-feel="easy" aria-pressed="false" class="pill-btn">Tired</button>
               <button type="button" data-feel="normal" aria-pressed="true" class="pill-btn">Good</button>
               <button type="button" data-feel="push" aria-pressed="false" class="pill-btn">Strong</button>
             </div>
-            <p id="feel-note" class="muted">Match last session reps.</p>
+            <div class="row-between feel-footer">
+              <p id="feel-note" class="muted">Match last session reps.</p>
+              <button id="feel-submit-btn" type="button" class="btn btn-primary btn-xs">Check in</button>
+            </div>
+            <p id="feel-feedback" class="feel-feedback" aria-live="polite"></p>
           </div>
 
           <div class="card compact-card stack-sm">
@@ -261,6 +269,34 @@
             <button id="export-csv-btn" type="button" class="btn btn-ghost btn-xs">Export CSV</button>
             <button id="delete-account-btn" type="button" class="btn btn-ghost btn-xs btn-danger-hover">Delete account</button>
           </div>
+        </div>
+      </section>
+
+      <!-- PLUS ULTRA (SECRET UNLOCKABLE TAB) -->
+      <section id="panel-plusultra" role="tabpanel" aria-labelledby="tab-plusultra" hidden class="panel animate-in">
+        <div class="card pu-hero stack-sm">
+          <div class="row-between">
+            <p class="pu-eyebrow">Secret mode unlocked</p>
+            <span id="pu-streak-badge" class="pu-badge tabular">Strong streak</span>
+          </div>
+          <h2 class="pu-title">Go Beyond — Plus Ultra</h2>
+          <p class="pu-subtitle">Stack an extra rep, lock in your finishers, and chase a new peak.</p>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3>Extra Credit Finishers</h3>
+            <span class="muted">No timer · 3 quick wins</span>
+          </div>
+          <div id="pu-finishers-list" class="pu-list"></div>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3>Peak Power</h3>
+            <span class="muted">Best est. 1RM</span>
+          </div>
+          <div id="pu-peaks-list" class="pu-peaks-list"></div>
         </div>
       </section>
     </main>

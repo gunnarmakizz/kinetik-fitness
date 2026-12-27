@@ -180,6 +180,93 @@ function loadActiveSession() {
   }
 }
 
+// Daily check-in & Plus Ultra persistence (localStorage with safe sanitization)
+const CHECKINS_KEY = 'kinetik.checkIns.v1';
+const PU_DONE_KEY = 'kinetik.puDone.v1';
+const VALID_FEELS = ['easy', 'normal', 'push'];
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const PU_FINISHERS = [
+  { id: 'one-more-rep', title: 'One More Rep', desc: 'Add 1–2 extra clean reps on your final set of every lift.' },
+  { id: 'drop-set', title: 'Drop Set Finisher', desc: 'Drop 25% weight on your last exercise and rep out with strict form.' },
+  { id: 'bonus-100', title: '100 Bonus Reps', desc: 'Hit 100 extra bodyweight reps (push-ups, squats, or lunges) anytime today.' }
+];
+
+const FEEL_FEEDBACK = {
+  easy: 'Showing up counts. Keep it light (-10%), hit clean reps, and leave with energy.',
+  normal: 'Solid day. Aim for 1 extra clean rep on your last set today.'
+};
+
+function normalizeFeel(val) {
+  return VALID_FEELS.includes(val) ? val : 'normal';
+}
+
+function loadCheckIns() {
+  try {
+    const raw = localStorage.getItem(CHECKINS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (DAY_KEY_RE.test(k) && VALID_FEELS.includes(v)) clean[k] = v;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveCheckIns(map) {
+  try {
+    localStorage.setItem(CHECKINS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
+function getStrongStreak(checkIns = loadCheckIns()) {
+  if (!checkIns || typeof checkIns !== 'object' || Array.isArray(checkIns)) return 0;
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  const todayKey = dayKey(d);
+  if (!(todayKey in checkIns)) {
+    d.setDate(d.getDate() - 1);
+  }
+  let streak = 0;
+  while (checkIns[dayKey(d)] === 'push') {
+    streak++;
+    d.setDate(d.getDate() - 1);
+  }
+  return streak;
+}
+
+function loadPuDone() {
+  try {
+    const raw = localStorage.getItem(PU_DONE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean = {};
+    for (const [day, ids] of Object.entries(parsed)) {
+      if (DAY_KEY_RE.test(day) && Array.isArray(ids)) {
+        clean[day] = ids.filter((id) => typeof id === 'string');
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function savePuDone(map) {
+  try {
+    localStorage.setItem(PU_DONE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
 // State
 const state = {
   user: null,
@@ -340,25 +427,28 @@ function switchTab(tabId) {
   tabs.forEach((t) => {
     const active = t.dataset.tab === tabId;
     t.setAttribute('aria-selected', String(active));
-    document.getElementById('panel-' + t.dataset.tab).hidden = !active;
+    const panel = document.getElementById('panel-' + t.dataset.tab);
+    if (panel) panel.hidden = !active;
   });
   if (tabId === 'today') renderToday();
   if (tabId === 'workout') renderWorkout();
   if (tabId === 'plans') renderPlans();
   if (tabId === 'food') renderFood();
   if (tabId === 'progress') renderProgress();
+  if (tabId === 'plusultra') renderPlusUltra();
 }
-tabs.forEach((tab, idx) => {
+tabs.forEach((tab) => {
   tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   tab.addEventListener('keydown', (e) => {
-    let next = -1;
-    if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
-    if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
-    if (next >= 0) {
-      e.preventDefault();
-      tabs[next].focus();
-      switchTab(tabs[next].dataset.tab);
-    }
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const visibleTabs = tabs.filter((t) => !t.hidden);
+    const pos = visibleTabs.indexOf(tab);
+    if (pos < 0 || !visibleTabs.length) return;
+    const delta = e.key === 'ArrowRight' ? 1 : -1;
+    const nextTab = visibleTabs[(pos + delta + visibleTabs.length) % visibleTabs.length];
+    e.preventDefault();
+    nextTab.focus();
+    switchTab(nextTab.dataset.tab);
   });
 });
 document.querySelectorAll('[data-goto-tab]').forEach((b) => {
@@ -458,6 +548,7 @@ function renderToday() {
   document.querySelectorAll('[data-feel]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.feel === state.feel));
   });
+  updateCheckInUI();
 
   // Weekly strip
   const now = new Date();
@@ -498,9 +589,55 @@ document.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('cli
   renderToday();
 }));
 document.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('click', () => {
-  state.feel = b.dataset.feel;
+  state.feel = normalizeFeel(b.dataset.feel);
   renderToday();
 }));
+
+function updateCheckInUI(checkIns = loadCheckIns()) {
+  const streak = getStrongStreak(checkIns);
+  const submitBtn = document.getElementById('feel-submit-btn');
+  if (submitBtn) submitBtn.textContent = checkIns[dayKey()] ? 'Update check-in' : 'Check in';
+
+  const streakEl = document.getElementById('strong-streak-text');
+  if (streakEl) {
+    if (streak === 0) streakEl.textContent = '4 Strong days in a row unlocks a secret';
+    else if (streak < 4) streakEl.textContent = `Strong streak: ${streak}/4`;
+    else streakEl.textContent = `Strong streak: ${streak} days`;
+  }
+
+  const puTab = document.getElementById('tab-plusultra');
+  if (puTab) puTab.hidden = streak < 4;
+}
+
+document.getElementById('feel-submit-btn')?.addEventListener('click', () => {
+  const checkIns = loadCheckIns();
+  const wasUnlocked = getStrongStreak(checkIns) >= 4;
+  const feel = normalizeFeel(state.feel);
+  state.feel = feel;
+  checkIns[dayKey()] = feel;
+  saveCheckIns(checkIns);
+
+  const streak = getStrongStreak(checkIns);
+  const feedbackEl = document.getElementById('feel-feedback');
+  if (feedbackEl) {
+    feedbackEl.hidden = false;
+    if (feel === 'push') {
+      feedbackEl.textContent = streak >= 4
+        ? 'Go beyond! PLUS ULTRA tab unlocked.'
+        : `Locked in! Push for extra weight or reps today — strong streak ${streak}/4 toward a secret.`;
+    } else {
+      feedbackEl.textContent = FEEL_FEEDBACK[feel];
+    }
+  }
+
+  updateCheckInUI(checkIns);
+  if (!wasUnlocked && streak >= 4) {
+    renderPlusUltra();
+    showToast('PLUS ULTRA unlocked! Check the secret tab.');
+  } else if (streak >= 4) {
+    renderPlusUltra();
+  }
+});
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
   state.weeklyGoal = clampNum(e.target.value, 1, 7, 4);
   persistSettings();
@@ -1124,12 +1261,77 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
   }
 });
 
+// ============== PLUS ULTRA ==============
+function renderPlusUltra() {
+  const streak = getStrongStreak();
+  const badge = document.getElementById('pu-streak-badge');
+  if (badge) badge.textContent = `${streak}-day Strong streak`;
+
+  const finishersWrap = document.getElementById('pu-finishers-list');
+  if (finishersWrap) {
+    const doneMap = loadPuDone();
+    const todayDone = new Set(doneMap[dayKey()] || []);
+    finishersWrap.innerHTML = PU_FINISHERS.map((f) => {
+      const done = todayDone.has(f.id);
+      return `
+        <div class="pu-finisher-row${done ? ' done' : ''}">
+          <div class="pu-finisher-info">
+            <div class="pu-finisher-title">${esc(f.title)}</div>
+            <div class="pu-finisher-detail">${esc(f.desc)}</div>
+          </div>
+          <button type="button" data-pu-finisher="${esc(f.id)}" aria-pressed="${done}" aria-label="Mark ${esc(f.title)} complete" class="pu-check-btn">✓</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const peaksWrap = document.getElementById('pu-peaks-list');
+  if (peaksWrap) {
+    const ids = Array.from(new Set(
+      state.workouts
+        .filter((h) => h.type === 'strength')
+        .flatMap((h) => (h.exercises || []).map((e) => e.id))
+    ));
+    const peaks = ids
+      .map((id) => ({ id, name: EX_MAP[id]?.name || id, best: getBestE1RM(id) }))
+      .filter((p) => p.best > 0)
+      .sort((a, b) => b.best - a.best)
+      .slice(0, 4);
+
+    peaksWrap.innerHTML = peaks.length
+      ? peaks.map((p) => `<div class="pu-peak-row"><strong>${esc(p.name)}</strong><span class="pu-peak-val">${fmtWeight(p.best)} ${state.unit} est. 1RM</span></div>`).join('')
+      : `<div class="pu-empty">Log strength sets to track your peak lifts here.</div>`;
+  }
+}
+
+document.getElementById('pu-finishers-list')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pu-finisher]');
+  if (!btn) return;
+  const id = btn.dataset.puFinisher;
+  if (!PU_FINISHERS.some((f) => f.id === id)) return;
+  const today = dayKey();
+  const doneMap = loadPuDone();
+  const set = new Set(doneMap[today] || []);
+  if (set.has(id)) set.delete(id);
+  else set.add(id);
+  doneMap[today] = Array.from(set);
+  savePuDone(doneMap);
+  renderPlusUltra();
+});
+
 function renderAll() {
   document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
-  renderToday();
+  const checkIns = loadCheckIns();
+  const unlocked = getStrongStreak(checkIns) >= 4;
+  const puTab = document.getElementById('tab-plusultra');
+  const fellBack = Boolean(puTab && !unlocked && puTab.getAttribute('aria-selected') === 'true');
+  if (puTab) puTab.hidden = !unlocked;
+  if (fellBack) switchTab('today');
+  else renderToday();
   renderPlans();
   renderFood();
   renderProgress();
+  if (unlocked) renderPlusUltra();
 }
 
 renderAll();
