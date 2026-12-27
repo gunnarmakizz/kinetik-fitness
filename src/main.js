@@ -282,6 +282,8 @@ const state = {
   selectedDay: dayKey(),
   calorieTarget: 2200,
   proteinTarget: 150,
+  carbsTarget: 220,
+  fatTarget: 70,
   activeSession: loadActiveSession()
 };
 
@@ -383,6 +385,8 @@ onAuthStateChanged(auth, (user) => {
       state.equip = ['gym', 'home', 'bw'].includes(d.equip) ? d.equip : 'gym';
       state.calorieTarget = clampNum(d.calorieTarget, 800, 10000, 2200);
       state.proteinTarget = clampNum(d.proteinTarget, 20, 500, 150);
+      state.carbsTarget = clampNum(d.carbsTarget, 0, 1500, 220);
+      state.fatTarget = clampNum(d.fatTarget, 10, 400, 70);
       renderAll();
     }
   }, (err) => handleFirestoreError(err, OperationType.GET, `userSettings/${user.uid}`)));
@@ -412,8 +416,10 @@ async function persistSettings() {
       unit: state.unit,
       weeklyGoal: Number(state.weeklyGoal),
       equip: state.equip,
-      calorieTarget: Number(state.calorieTarget),
-      proteinTarget: Number(state.proteinTarget),
+      calorieTarget: Math.round(clampNum(state.calorieTarget, 800, 10000, 2200)),
+      proteinTarget: Math.round(clampNum(state.proteinTarget, 20, 500, 150)),
+      carbsTarget: Math.round(clampNum(state.carbsTarget, 0, 1500, 220)),
+      fatTarget: Math.round(clampNum(state.fatTarget, 10, 400, 70)),
       updatedAt: new Date().toISOString()
     }, { merge: true });
   } catch (err) {
@@ -1045,37 +1051,131 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
 });
 
 // ============== FOOD ==============
+function renderMacroPie(pro, carbs, fat, cal) {
+  const wrap = document.getElementById('macro-pie-wrap');
+  if (!wrap) return;
+
+  const p = clampNum(pro, 0, 100000, 0);
+  const c = clampNum(carbs, 0, 100000, 0);
+  const f = clampNum(fat, 0, 100000, 0);
+  const totalCal = Math.round(clampNum(cal, 0, 1000000, 0));
+
+  const pCal = p * 4;
+  const cCal = c * 4;
+  const fCal = f * 9;
+  const macroCal = pCal + cCal + fCal;
+
+  const slices = [
+    { label: 'Protein', grams: Math.round(p), target: state.proteinTarget, cal: pCal, color: 'var(--chart-4)' },
+    { label: 'Carbs', grams: Math.round(c), target: state.carbsTarget, cal: cCal, color: 'var(--chart-2)' },
+    { label: 'Fat', grams: Math.round(f), target: state.fatTarget, cal: fCal, color: 'var(--chart-3)' }
+  ];
+
+  // Largest-remainder integer percentages summing to 100 when macroCal > 0
+  if (macroCal > 0) {
+    const raw = slices.map((s, idx) => {
+      const exact = (s.cal / macroCal) * 100;
+      return { idx, floor: Math.floor(exact), frac: exact - Math.floor(exact), active: s.cal > 0 };
+    });
+    let rem = 100 - raw.reduce((sum, r) => sum + r.floor, 0);
+    const ranked = raw.filter((r) => r.active).sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < rem && i < ranked.length; i++) {
+      raw[ranked[i].idx].floor += 1;
+    }
+    raw.forEach((r) => { slices[r.idx].pct = r.floor; });
+  } else {
+    slices.forEach((s) => { s.pct = 0; });
+  }
+
+  const size = 144;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 54;
+  const stroke = 18;
+  const circ = 2 * Math.PI * r;
+
+  let offset = 0;
+  const ringSegments = macroCal > 0
+    ? slices.filter((s) => s.cal > 0).map((s) => {
+        const segLen = (s.cal / macroCal) * circ;
+        const dashOff = (-offset).toFixed(2);
+        offset += segLen;
+        return `<circle class="macro-pie-segment" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${s.color}" stroke-width="${stroke}" stroke-dasharray="${segLen.toFixed(2)} ${Math.max(0, circ - segLen).toFixed(2)}" stroke-dashoffset="${dashOff}" transform="rotate(-90 ${cx} ${cy})" />`;
+      }).join('')
+    : '';
+
+  const centerText = macroCal > 0
+    ? `<text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="21" font-weight="700" fill="var(--foreground)" class="tabular">${totalCal.toLocaleString()}</text>
+       <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">cal</text>`
+    : `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="11" font-weight="500" fill="var(--muted-foreground)">No macros yet</text>`;
+
+  const legendHtml = slices.map((s) => `
+    <div class="macro-legend-row">
+      <span class="macro-legend-label">
+        <span class="macro-swatch" style="background:${s.color}"></span>
+        <span>${esc(s.label)}</span>
+      </span>
+      <span class="macro-legend-values">
+        <strong class="macro-legend-grams">${s.grams} / ${s.target}g</strong>
+        <span class="macro-legend-pct">${s.pct}%</span>
+      </span>
+    </div>
+  `).join('');
+
+  wrap.innerHTML = `
+    <svg class="macro-pie-svg" viewBox="0 0 ${size} ${size}" role="img" aria-label="Macro calorie breakdown">
+      <circle class="macro-pie-track" cx="${cx}" cy="${cy}" r="${r}" stroke-width="${stroke}" />
+      ${ringSegments}
+      ${centerText}
+    </svg>
+    <div class="macro-legend">${legendHtml}</div>
+  `;
+}
+
 function renderFood() {
   document.getElementById('nutrition-day-input').value = state.selectedDay;
   document.getElementById('target-cal-input').value = String(state.calorieTarget);
   document.getElementById('target-pro-input').value = String(state.proteinTarget);
+  const targetCEl = document.getElementById('target-c-input');
+  const targetFEl = document.getElementById('target-f-input');
+  if (targetCEl) targetCEl.value = String(state.carbsTarget);
+  if (targetFEl) targetFEl.value = String(state.fatTarget);
 
   const meals = state.nutritionLogs.filter((m) => m.day === state.selectedDay);
-  const cal = meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
-  const pro = meals.reduce((s, m) => s + (Number(m.protein) || 0), 0);
+  const cal = meals.reduce((s, m) => s + clampNum(m.calories, 0, 15000, 0), 0);
+  const pro = meals.reduce((s, m) => s + clampNum(m.protein, 0, 1000, 0), 0);
+  const carbs = meals.reduce((s, m) => s + clampNum(m.carbs, 0, 2000, 0), 0);
+  const fat = meals.reduce((s, m) => s + clampNum(m.fat, 0, 1000, 0), 0);
 
   document.getElementById('cal-headline').textContent = `${cal.toLocaleString()} / ${state.calorieTarget.toLocaleString()} cal`;
   document.getElementById('pro-headline').textContent = `${pro} / ${state.proteinTarget}g protein`;
   document.getElementById('cal-bar').style.width = `${Math.min(100, Math.round((cal / Math.max(1, state.calorieTarget)) * 100))}%`;
   document.getElementById('pro-bar').style.width = `${Math.min(100, Math.round((pro / Math.max(1, state.proteinTarget)) * 100))}%`;
 
+  renderMacroPie(pro, carbs, fat, cal);
+
   document.getElementById('meal-count-label').textContent = `${meals.length} ${meals.length === 1 ? 'item' : 'items'}`;
-  document.getElementById('meal-list').innerHTML = meals.length ? meals.map((m) => `
+  document.getElementById('meal-list').innerHTML = meals.length ? meals.map((m) => {
+    const mCal = Math.round(clampNum(m.calories, 0, 15000, 0));
+    const mPro = Math.round(clampNum(m.protein, 0, 1000, 0));
+    const mCarb = Math.round(clampNum(m.carbs, 0, 2000, 0));
+    const mFat = Math.round(clampNum(m.fat, 0, 1000, 0));
+    return `
     <div>
       <div>
         <strong>${esc(m.label)}</strong>
-        <div class="muted tabular">${Math.round(Number(m.calories) || 0)} cal · ${Math.round(Number(m.protein) || 0)}g protein</div>
+        <div class="muted tabular">${mCal} cal · ${mPro}g P · ${mCarb}g C · ${mFat}g F</div>
       </div>
       <button type="button" data-del-meal="${esc(m.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
-    </div>
-  `).join('') : `<div><span class="muted">Nothing logged for ${esc(state.selectedDay)}.</span></div>`;
+    </div>`;
+  }).join('') : `<div><span class="muted">Nothing logged for ${esc(state.selectedDay)}.</span></div>`;
 
   const todayLocal = dayKey();
   const days = [...new Set(state.nutritionLogs.map((m) => m.day))].filter((d) => d && d !== todayLocal).sort().reverse().slice(0, 7);
   document.getElementById('nutrition-history').innerHTML = days.length ? days.map((d) => {
     const dm = state.nutritionLogs.filter((m) => m.day === d);
-    const dCal = Math.round(dm.reduce((s, m) => s + (Number(m.calories) || 0), 0));
-    const dPro = Math.round(dm.reduce((s, m) => s + (Number(m.protein) || 0), 0));
+    const dCal = Math.round(dm.reduce((s, m) => s + clampNum(m.calories, 0, 15000, 0), 0));
+    const dPro = Math.round(dm.reduce((s, m) => s + clampNum(m.protein, 0, 1000, 0), 0));
     return `<button type="button" class="history-row-btn" data-jump-day="${esc(d)}"><strong>${esc(d)}</strong><span class="muted tabular">${dCal.toLocaleString()} cal · ${dPro}g protein</span></button>`;
   }).join('') : `<div><span class="muted">No past days yet.</span></div>`;
 }
@@ -1094,8 +1194,10 @@ document.getElementById('nutrition-day-input').addEventListener('change', (e) =>
 async function saveMeal(entry) {
   const label = String(entry?.label ?? '').trim().slice(0, 80);
   if (!label) { showToast('Enter a food name'); return false; }
-  const calories = Math.round(clampNum(entry?.calories, 0, 20000, 0));
+  const calories = Math.round(clampNum(entry?.calories, 0, 15000, 0));
   const protein = Math.round(clampNum(entry?.protein, 0, 1000, 0));
+  const carbs = Math.round(clampNum(entry?.carbs, 0, 2000, 0));
+  const fat = Math.round(clampNum(entry?.fat, 0, 1000, 0));
   try {
     const user = await requireAuthUser();
     await addDoc(collection(db, 'nutritionLogs'), {
@@ -1104,8 +1206,8 @@ async function saveMeal(entry) {
       label,
       calories,
       protein,
-      carbs: 0,
-      fat: 0,
+      carbs,
+      fat,
       createdAt: new Date().toISOString()
     });
     showToast(`Added ${label}`);
@@ -1121,13 +1223,22 @@ document.getElementById('meal-form').addEventListener('submit', async (e) => {
   const ok = await saveMeal({
     label: document.getElementById('meal-label').value,
     calories: document.getElementById('meal-cal').value,
-    protein: document.getElementById('meal-p').value
+    protein: document.getElementById('meal-p').value,
+    carbs: document.getElementById('meal-c')?.value,
+    fat: document.getElementById('meal-f')?.value
   });
   if (ok) e.target.reset();
 });
 document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
   try {
-    saveMeal(JSON.parse(b.dataset.preset));
+    const preset = JSON.parse(b.dataset.preset);
+    saveMeal({
+      label: preset?.label,
+      calories: preset?.calories,
+      protein: preset?.protein,
+      carbs: preset?.carbs ?? 0,
+      fat: preset?.fat ?? 0
+    });
   } catch {
     showToast('Invalid preset');
   }
@@ -1144,12 +1255,20 @@ document.getElementById('meal-list').addEventListener('click', async (e) => {
 });
 document.getElementById('target-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const nextCal = Math.round(clampNum(document.getElementById('target-cal-input').value, 800, 10000, 2200));
-  const nextPro = Math.round(clampNum(document.getElementById('target-pro-input').value, 20, 500, 150));
+  const parseTarget = (id, min, max, fallback) => {
+    const raw = document.getElementById(id)?.value?.trim();
+    return raw ? Math.round(clampNum(raw, min, max, fallback)) : fallback;
+  };
+  const nextCal = parseTarget('target-cal-input', 800, 10000, state.calorieTarget);
+  const nextPro = parseTarget('target-pro-input', 20, 500, state.proteinTarget);
+  const nextCarbs = parseTarget('target-c-input', 0, 1500, state.carbsTarget);
+  const nextFat = parseTarget('target-f-input', 10, 400, state.fatTarget);
   try {
     await requireAuthUser();
     state.calorieTarget = nextCal;
     state.proteinTarget = nextPro;
+    state.carbsTarget = nextCarbs;
+    state.fatTarget = nextFat;
     await persistSettings();
     renderFood();
     renderToday();

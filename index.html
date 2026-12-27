@@ -181,7 +181,7 @@
         <div id="plans-grid" class="grid grid-2"></div>
       </section>
 
-      <!-- FOOD (SIMPLE CALORIES & PROTEIN) -->
+      <!-- FOOD (CALORIES & MACROS) -->
       <section id="panel-food" role="tabpanel" aria-labelledby="tab-food" hidden class="panel animate-in">
         <div class="row-between">
           <h2>Food</h2>
@@ -195,21 +195,24 @@
           </div>
           <div class="bar-track" aria-hidden="true"><div id="cal-bar" class="bar-fill" style="width:0%"></div></div>
           <div class="bar-track" aria-hidden="true"><div id="pro-bar" class="bar-fill success" style="width:0%"></div></div>
+          <div id="macro-pie-wrap" class="macro-pie-layout" aria-label="Macro breakdown"></div>
         </div>
 
         <div class="card stack-sm">
           <h3>Log food</h3>
-          <form id="meal-form" class="food-form">
-            <input id="meal-label" type="text" required placeholder="Food name" aria-label="Food name" class="input span-2" />
-            <input id="meal-cal" type="number" inputmode="numeric" required min="0" placeholder="Calories" aria-label="Calories" class="input tabular" />
-            <input id="meal-p" type="number" inputmode="numeric" required min="0" placeholder="Protein (g)" aria-label="Protein grams" class="input tabular" />
-            <button type="submit" class="btn btn-primary span-2">Add food</button>
+          <form id="meal-form" class="food-form meal-form">
+            <input id="meal-label" type="text" required placeholder="Food name" aria-label="Food name" class="input meal-name-input" />
+            <input id="meal-cal" type="number" inputmode="numeric" required min="0" max="15000" placeholder="Calories" aria-label="Calories" class="input tabular" />
+            <input id="meal-p" type="number" inputmode="numeric" required min="0" max="1000" placeholder="Protein (g)" aria-label="Protein grams" class="input tabular" />
+            <input id="meal-c" type="number" inputmode="numeric" min="0" max="2000" step="1" placeholder="Carbs (g)" aria-label="Carbs grams" class="input tabular" />
+            <input id="meal-f" type="number" inputmode="numeric" min="0" max="1000" step="1" placeholder="Fat (g)" aria-label="Fat grams" class="input tabular" />
+            <button type="submit" class="btn btn-primary meal-submit-btn">Add food</button>
           </form>
           <div class="chip-row">
-            <button type="button" data-preset='{"label":"Protein Shake","calories":150,"protein":30}' class="btn btn-ghost btn-xs">+ Shake (30g)</button>
-            <button type="button" data-preset='{"label":"Yogurt Bowl","calories":280,"protein":24}' class="btn btn-ghost btn-xs">+ Yogurt (24g)</button>
-            <button type="button" data-preset='{"label":"Chicken & Rice","calories":540,"protein":48}' class="btn btn-ghost btn-xs">+ Chicken (48g)</button>
-            <button type="button" data-preset='{"label":"Eggs & Toast","calories":420,"protein":24}' class="btn btn-ghost btn-xs">+ Eggs (24g)</button>
+            <button type="button" data-preset='{"label":"Protein Shake","calories":150,"protein":30,"carbs":3,"fat":2}' class="btn btn-ghost btn-xs">+ Shake (30g)</button>
+            <button type="button" data-preset='{"label":"Yogurt Bowl","calories":280,"protein":24,"carbs":32,"fat":6}' class="btn btn-ghost btn-xs">+ Yogurt (24g)</button>
+            <button type="button" data-preset='{"label":"Chicken & Rice","calories":540,"protein":48,"carbs":60,"fat":12}' class="btn btn-ghost btn-xs">+ Chicken (48g)</button>
+            <button type="button" data-preset='{"label":"Eggs & Toast","calories":420,"protein":24,"carbs":36,"fat":20}' class="btn btn-ghost btn-xs">+ Eggs (24g)</button>
           </div>
         </div>
 
@@ -231,6 +234,14 @@
             <label class="field-group">
               <span class="field-label">Protein (g)</span>
               <input id="target-pro-input" type="number" inputmode="numeric" min="20" max="500" class="input tabular" />
+            </label>
+            <label class="field-group">
+              <span class="field-label">Carbs (g)</span>
+              <input id="target-c-input" type="number" inputmode="numeric" min="0" max="1500" step="1" class="input tabular" />
+            </label>
+            <label class="field-group">
+              <span class="field-label">Fat (g)</span>
+              <input id="target-f-input" type="number" inputmode="numeric" min="10" max="400" step="1" class="input tabular" />
             </label>
             <button type="submit" class="btn btn-ghost span-2">Save goals</button>
           </form>
