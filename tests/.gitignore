@@ -1,0 +1,6 @@
+node_modules/
+dist/
+firestore.rules
+test-results/
+playwright-report/
+*.log

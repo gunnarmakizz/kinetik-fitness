@@ -16,7 +16,7 @@ Because Kinetik uses **Capacitor** with `server.url` set to **`https://kinetik-a
 | Data Type | Collected | Linked to User | Used For | Shared / Sold |
 |---|---|---|---|---|
 | Email & Name (Google Sign-In, optional) | Yes (only on sign-in) | Yes | Authentication & cloud sync | No |
-| Fitness & Health Logs (workouts, reps, weights, body weight, macros) | Yes (user-entered) | Yes | Core app functionality | No |
+| Fitness & Health Logs (workouts, reps, weights, food) | Yes (user-entered) | Yes | Core app functionality | No |
 | Advertising / Tracking IDs | No | No | — | No |
 
 - **Encryption in transit:** Yes (HTTPS enforced).

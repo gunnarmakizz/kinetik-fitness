@@ -77,7 +77,8 @@ export const EXERCISES = [
 
 // Plus Ultra finisher. Kept out of EXERCISES so it stays out of the exercise pickers.
 export const BONUS_REPS = { id: 'bonus_reps', name: '100 Bonus Reps', muscle: 'Full body', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 0 };
-export const EX_MAP = Object.fromEntries([...EXERCISES, BONUS_REPS].map((e) => [e.id, e]));
+// No prototype, so an exercise someone names "constructor" is not mistaken for a built-in
+export const EX_MAP = Object.assign(Object.create(null), Object.fromEntries([...EXERCISES, BONUS_REPS].map((e) => [e.id, e])));
 export const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Arms', 'Core'];
 export const PATTERNS = ['Push', 'Pull', 'Squat', 'Hinge', 'Core'];
 

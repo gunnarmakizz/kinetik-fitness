@@ -1,20 +1,38 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  push:
+    branches-ignore: [main]
+  # On main, the Android build runs these checks first
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
-      - run: npm install
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+      # The local database used by the tests runs on Java
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - run: npm ci
       - run: npm run build
       - run: node --check server.js
+      - run: npm ci --prefix tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - run: npm test

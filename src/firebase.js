@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, reauthenticateWithPopup, reauthenticateWithCredential, signOut, onAuthStateChanged } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -19,23 +19,8 @@ export const OperationType = {
   WRITE: 'write'
 };
 
-export function handleFirestoreError(error, operationType, path) {
-  const u = auth.currentUser;
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    operationType,
-    path,
-    authInfo: {
-      userId: u?.uid ?? null,
-      email: u?.email ?? null,
-      emailVerified: u?.emailVerified ?? null,
-      isAnonymous: u?.isAnonymous ?? null,
-      tenantId: u?.tenantId ?? null,
-      providerInfo: u?.providerData?.map((p) => ({ providerId: p.providerId, email: p.email })) || []
-    }
-  };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+export function logFirestoreError(err, operationType, path) {
+  console.error('Firestore error:', operationType, path, err?.code || '', err?.message || String(err));
 }
 
 export function normalizeLocalhostRedirect() {
@@ -65,9 +50,10 @@ function isEmbeddedApp() {
 // Android's own Google account picker, present in app builds from 2.4.0
 const nativeGoogle = () => window.Capacitor?.Plugins?.GoogleSignIn;
 
-async function signInNatively() {
+async function signInNatively(user) {
   const { idToken } = await nativeGoogle().signIn();
-  return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+  const credential = GoogleAuthProvider.credential(idToken);
+  return user ? reauthenticateWithCredential(user, credential) : signInWithCredential(auth, credential);
 }
 
 // Closing the dialog always gives control back to the user
@@ -85,14 +71,16 @@ function openSignInDialog(useBrowser) {
   return { dialog, closed };
 }
 
-export async function signInWithGoogle() {
+// Pass the current user to have them confirm their account instead
+export async function signInWithGoogle(user = null) {
   if (normalizeLocalhostRedirect()) return null;
   const native = Boolean(nativeGoogle());
   if (isEmbeddedApp() && !native) return openSignInDialog(true).closed;
 
   const { dialog, closed } = openSignInDialog(false);
   try {
-    const attempt = native ? signInNatively() : signInWithPopup(auth, new GoogleAuthProvider());
+    const provider = new GoogleAuthProvider();
+    const attempt = native ? signInNatively(user) : user ? reauthenticateWithPopup(user, provider) : signInWithPopup(auth, provider);
     const result = await Promise.race([attempt, closed]);
     document.getElementById('popup-fallback-banner').hidden = true;
     dialog.close();
@@ -114,6 +102,13 @@ export async function signInWithGoogle() {
     }
     throw err;
   }
+}
+
+// Google only deletes an account soon after signing in. Fails without a connection.
+export async function confirmRecentSignIn(user) {
+  await user.getIdToken(true);
+  const { authTime, issuedAtTime } = await user.getIdTokenResult();
+  if (Date.parse(issuedAtTime) - Date.parse(authTime) > 4 * 60000) await signInWithGoogle(user);
 }
 
 export { signOut, onAuthStateChanged };

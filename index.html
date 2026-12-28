@@ -240,10 +240,10 @@
                 <button id="serving-more" type="button" class="btn btn-ghost" aria-label="Half a serving more">+</button>
               </span>
             </div>
-            <label class="field-group"><span class="field-label">Calories</span><input id="meal-cal" type="number" inputmode="numeric" required min="0" max="15000" placeholder="0" class="input tabular" /></label>
-            <label class="field-group"><span class="field-label">Protein (g)</span><input id="meal-p" type="number" inputmode="numeric" required min="0" max="1000" placeholder="0" class="input tabular" /></label>
-            <label class="field-group"><span class="field-label">Carbs (g)</span><input id="meal-c" type="number" inputmode="numeric" min="0" max="2000" step="1" placeholder="0" class="input tabular" /></label>
-            <label class="field-group"><span class="field-label">Fat (g)</span><input id="meal-f" type="number" inputmode="numeric" min="0" max="1000" step="1" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Calories</span><input id="meal-cal" type="number" inputmode="decimal" step="any" required min="0" max="15000" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Protein (g)</span><input id="meal-p" type="number" inputmode="decimal" step="any" required min="0" max="1000" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Carbs (g)</span><input id="meal-c" type="number" inputmode="decimal" step="any" min="0" max="2000" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Fat (g)</span><input id="meal-f" type="number" inputmode="decimal" step="any" min="0" max="1000" placeholder="0" class="input tabular" /></label>
             <button type="submit" class="btn btn-primary meal-submit-btn">Add food</button>
           </form>
           <div class="chip-row">
@@ -267,19 +267,19 @@
           <form id="target-form" class="food-form">
             <label class="field-group">
               <span class="field-label">Calories</span>
-              <input id="target-cal-input" type="number" inputmode="numeric" min="800" max="10000" class="input tabular" />
+              <input id="target-cal-input" type="number" inputmode="decimal" step="any" min="800" max="10000" class="input tabular" />
             </label>
             <label class="field-group">
               <span class="field-label">Protein (g)</span>
-              <input id="target-pro-input" type="number" inputmode="numeric" min="20" max="500" class="input tabular" />
+              <input id="target-pro-input" type="number" inputmode="decimal" step="any" min="20" max="500" class="input tabular" />
             </label>
             <label class="field-group">
               <span class="field-label">Carbs (g)</span>
-              <input id="target-c-input" type="number" inputmode="numeric" min="0" max="1500" step="1" class="input tabular" />
+              <input id="target-c-input" type="number" inputmode="decimal" step="any" min="0" max="1500" class="input tabular" />
             </label>
             <label class="field-group">
               <span class="field-label">Fat (g)</span>
-              <input id="target-f-input" type="number" inputmode="numeric" min="10" max="400" step="1" class="input tabular" />
+              <input id="target-f-input" type="number" inputmode="decimal" step="any" min="10" max="400" class="input tabular" />
             </label>
             <button type="submit" class="btn btn-ghost span-2">Save goals</button>
           </form>
@@ -371,6 +371,15 @@
   </dialog>
 
   <!-- Plate Calculator -->
+  <dialog id="replace-dialog" closedby="any" aria-labelledby="replace-title">
+    <form method="dialog" class="dialog-body stack center-text">
+      <h1 id="replace-title">Workout in progress</h1>
+      <p id="replace-text" class="muted"></p>
+      <button type="submit" value="keep" autofocus class="btn btn-primary full">Keep my workout</button>
+      <button type="submit" value="replace" class="btn btn-ghost full">Erase it and start the plan</button>
+    </form>
+  </dialog>
+
   <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
     <div class="dialog-head">
       <h1 id="settings-title">Settings</h1>

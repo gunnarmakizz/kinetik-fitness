@@ -2,7 +2,7 @@ import {
   collection,
   addDoc,
   deleteDoc,
-  getDocs,
+  getDocsFromServer,
   doc,
   setDoc,
   onSnapshot,
@@ -17,8 +17,9 @@ import {
   auth,
   db,
   OperationType,
-  handleFirestoreError,
+  logFirestoreError,
   signInWithGoogle,
+  confirmRecentSignIn,
   signOut,
   onAuthStateChanged,
   normalizeLocalhostRedirect
@@ -28,18 +29,21 @@ import { FOODS } from './foods.js';
 
 normalizeLocalhostRedirect();
 
-// Service Worker registration + update notice
+// Service worker. An open app that is behind the live version restarts when the user comes back to it,
+// but never during a workout or while something is half typed.
 if ('serviceWorker' in navigator) {
+  const isOutdated = async () => {
+    const script = document.querySelector('script[type="module"][src^="/assets/"]')?.src;
+    return Boolean(script && navigator.serviceWorker.controller && (await caches.keys()).length && !(await caches.match(script)));
+  };
+  const isBusy = () => Boolean(state.activeSession || goalsEdited || document.querySelector('dialog[open]') ||
+    [...document.querySelectorAll('#meal-form input')].some((i) => i.value));
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
-      reg.addEventListener('updatefound', () => {
-        const next = reg.installing;
-        if (!next) return;
-        next.addEventListener('statechange', () => {
-          if (next.state === 'installed' && navigator.serviceWorker.controller) {
-            showToast('Update ready — reload for latest Kinetik');
-          }
-        });
+      document.addEventListener('visibilitychange', async () => {
+        if (document.hidden) return;
+        if (navigator.onLine && !isBusy() && await isOutdated().catch(() => false)) location.reload();
+        else reg.update().catch(() => {});
       });
     }).catch(() => {});
   });
@@ -151,8 +155,34 @@ function confirmTap(btn) {
   return false;
 }
 
-// Active session persistence (localStorage with safe sanitization)
+// Everything kept on the phone belongs to the signed-in account, or to a guest when nobody is signed in
+const ACCOUNT_KEY = 'kinetik.account.v1';
 const SESSION_KEY = 'kinetik.activeSession.v1';
+const CHECKINS_KEY = 'kinetik.checkIns.v1';
+const PU_DONE_KEY = 'kinetik.puDone.v1';
+const GOALS_KEY = 'kinetik.weeklyGoals.v1';
+const SETTINGS_KEY = 'kinetik.settings.v1';
+function readPhone(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writePhone(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+let accountId = readPhone(ACCOUNT_KEY) || '';
+const keyFor = (base, account = accountId) => (account ? `${base}:${account}` : base);
+function readPhoneObject(base, account) {
+  try {
+    const parsed = JSON.parse(readPhone(keyFor(base, account)));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function sanitizeActiveSession(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -187,30 +217,11 @@ function sanitizeActiveSession(raw) {
 }
 
 function saveActiveSession() {
-  try {
-    if (!state.activeSession) localStorage.removeItem(SESSION_KEY);
-    else localStorage.setItem(SESSION_KEY, JSON.stringify(state.activeSession));
-  } catch {
-    // Ignore storage quota or private-browsing errors
-  }
+  writePhone(keyFor(SESSION_KEY), state.activeSession ? JSON.stringify(state.activeSession) : null);
 }
+const loadActiveSession = (account) => sanitizeActiveSession(readPhoneObject(SESSION_KEY, account));
 
-function loadActiveSession() {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = sanitizeActiveSession(JSON.parse(raw));
-    if (!parsed) localStorage.removeItem(SESSION_KEY);
-    return parsed;
-  } catch {
-    try { localStorage.removeItem(SESSION_KEY); } catch {}
-    return null;
-  }
-}
-
-// Daily check-in & Plus Ultra persistence (localStorage with safe sanitization)
-const CHECKINS_KEY = 'kinetik.checkIns.v1';
-const PU_DONE_KEY = 'kinetik.puDone.v1';
+// Daily check-in & Plus Ultra persistence
 const VALID_FEELS = ['easy', 'normal', 'push'];
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -223,28 +234,23 @@ function normalizeFeel(val) {
   return VALID_FEELS.includes(val) ? val : 'normal';
 }
 
-function loadCheckIns() {
-  try {
-    const raw = localStorage.getItem(CHECKINS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const clean = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (DAY_KEY_RE.test(k) && VALID_FEELS.includes(v)) clean[k] = v;
-    }
-    return clean;
-  } catch {
-    return {};
-  }
+function loadCheckIns(account) {
+  return Object.fromEntries(Object.entries(readPhoneObject(CHECKINS_KEY, account))
+    .filter(([day, feel]) => DAY_KEY_RE.test(day) && VALID_FEELS.includes(feel)));
 }
+const saveCheckIns = (map) => writePhone(keyFor(CHECKINS_KEY), JSON.stringify(map));
 
-function saveCheckIns(map) {
-  try {
-    localStorage.setItem(CHECKINS_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota or private-browsing errors
-  }
+// Which weekly goal applied from which day, so changing it today never rewrites past rest days
+function loadGoals(account) {
+  return Object.fromEntries(Object.entries(readPhoneObject(GOALS_KEY, account))
+    .filter(([day, goal]) => DAY_KEY_RE.test(day) && goal >= 1 && goal <= 7));
+}
+function noteWeeklyGoal(goal) {
+  const goals = loadGoals();
+  const last = Object.keys(goals).sort().pop();
+  if (goals[last] === goal) return;
+  goals[last ? dayKey() : '2000-01-01'] = goal;
+  writePhone(keyFor(GOALS_KEY), JSON.stringify(goals));
 }
 
 // A Strong streak grows with every Strong check-in. Days without a check-in are rest days: they keep the
@@ -253,6 +259,8 @@ const UNLOCK_DAYS = 4;
 function getStreak(checkIns = loadCheckIns()) {
   const today = dayKey();
   const allowance = Math.max(0, 7 - state.weeklyGoal);
+  const goals = Object.entries(loadGoals()).sort(([a], [b]) => a.localeCompare(b));
+  const allowanceOn = (key) => 7 - (goals.filter(([from]) => from <= key).pop()?.[1] ?? state.weeklyGoal);
   const days = Object.keys(checkIns).filter((k) => k <= today).sort();
   let count = 0;
   let marks = {}; // day -> 'strong' | 'rest', for the current streak only
@@ -270,7 +278,7 @@ function getStreak(checkIns = loadCheckIns()) {
       count = 0;
       marks = {};
     } else if (count && key !== today) {
-      if (restsBefore(key) < allowance) {
+      if (restsBefore(key) < allowanceOn(key)) {
         marks[key] = 'rest';
       } else {
         count = 0;
@@ -289,31 +297,12 @@ function getStreak(checkIns = loadCheckIns()) {
   };
 }
 
-function loadPuDone() {
-  try {
-    const raw = localStorage.getItem(PU_DONE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const clean = {};
-    for (const [day, ids] of Object.entries(parsed)) {
-      if (DAY_KEY_RE.test(day) && Array.isArray(ids)) {
-        clean[day] = ids.filter((id) => typeof id === 'string');
-      }
-    }
-    return clean;
-  } catch {
-    return {};
-  }
+function loadPuDone(account) {
+  return Object.fromEntries(Object.entries(readPhoneObject(PU_DONE_KEY, account))
+    .filter(([day, ids]) => DAY_KEY_RE.test(day) && Array.isArray(ids))
+    .map(([day, ids]) => [day, ids.filter((id) => typeof id === 'string')]));
 }
-
-function savePuDone(map) {
-  try {
-    localStorage.setItem(PU_DONE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota or private-browsing errors
-  }
-}
+const savePuDone = (map) => writePhone(keyFor(PU_DONE_KEY), JSON.stringify(map));
 
 // Remember which finishers were done today, after their workout is saved
 function rememberFinishers(ids) {
@@ -324,12 +313,33 @@ function rememberFinishers(ids) {
   savePuDone(map);
 }
 
+// Settings: the phone keeps a copy, plus any change the server has not been given yet
+const DEFAULT_SETTINGS = { unit: 'lb', weeklyGoal: 4, equip: 'gym', calorieTarget: 2200, proteinTarget: 150, carbsTarget: 220, fatTarget: 70 };
+const cleanSettings = (d) => ({
+  unit: d?.unit === 'kg' ? 'kg' : 'lb',
+  weeklyGoal: Math.round(clampNum(d?.weeklyGoal ?? NaN, 1, 7, 4)),
+  equip: ['gym', 'db', 'bw'].includes(d?.equip) ? d.equip : 'gym',
+  calorieTarget: Math.round(clampNum(d?.calorieTarget ?? NaN, 800, 10000, 2200)),
+  proteinTarget: Math.round(clampNum(d?.proteinTarget ?? NaN, 20, 500, 150)),
+  carbsTarget: Math.round(clampNum(d?.carbsTarget ?? NaN, 0, 1500, 220)),
+  fatTarget: Math.round(clampNum(d?.fatTarget ?? NaN, 10, 400, 70))
+});
+function loadSettings(account) {
+  const { values, pending } = readPhoneObject(SETTINGS_KEY, account);
+  if (!values) return null;
+  const clean = cleanSettings(values);
+  return { values: clean, pending: Object.fromEntries(Object.keys(clean).filter((k) => pending && k in pending).map((k) => [k, clean[k]])) };
+}
+const startSettings = loadSettings();
+let pendingSettings = startSettings?.pending || {};
+let settingsOnServer = null; // unknown until the server answers
+let goalsEdited = false;
+
 // State
 const state = {
   user: null,
-  unit: 'lb',
-  weeklyGoal: 4,
-  equip: 'gym',
+  ...DEFAULT_SETTINGS,
+  ...startSettings?.values,
   feel: normalizeFeel(loadCheckIns()[dayKey()]), // easy | normal | push
   planGoal: 'all',
   recIndex: 0,
@@ -337,23 +347,21 @@ const state = {
   workouts: [],
   nutritionLogs: [],
   selectedDay: dayKey(),
-  calorieTarget: 2200,
-  proteinTarget: 150,
-  carbsTarget: 220,
-  fatTarget: 70,
   activeSession: loadActiveSession()
 };
 
 let unsubs = [];
 
+// Weights are kept in lb. Exact quarters (such as 61.25 kg) show as typed, and the rest round to a half.
 const fmtWeight = (w) => {
-  const n = Number(w);
+  const n = Number(w) * (state.unit === 'kg' ? 0.453592 : 1);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return state.unit === 'kg' ? Math.round(n * 0.453592 * 2) / 2 : Math.round(n * 2) / 2;
+  const quarter = Math.round(n * 4) / 4;
+  return Math.abs(n - quarter) < 0.005 ? quarter : Math.round(n * 2) / 2;
 };
 const toBaseLb = (val) => {
   const n = clampNum(val, 0, 5000, 0);
-  return state.unit === 'kg' ? Math.round((n / 0.453592) * 2) / 2 : n;
+  return state.unit === 'kg' ? Math.min(5000, Math.round((n / 0.453592) * 100) / 100) : n;
 };
 const getAllRoutines = () => [...state.customRoutines, ...BUILT_IN_ROUTINES];
 
@@ -373,11 +381,13 @@ function showToast(msg) {
 }
 
 async function requireAuthUser() {
-  if (auth.currentUser) return auth.currentUser;
-  showToast('Sign in with Google to save');
-  const user = await signInWithGoogle();
-  if (!user) throw new Error('Sign-in cancelled');
-  return user;
+  await auth.authStateReady();
+  if (!auth.currentUser) {
+    showToast('Sign in with Google to save');
+    if (!await signInWithGoogle()) throw new Error('Sign-in cancelled');
+  }
+  useAccount(auth.currentUser);
+  return auth.currentUser;
 }
 
 // Tell the user when a write fails, then log the details
@@ -388,11 +398,7 @@ function reportWriteError(err, operationType, path) {
     return;
   }
   showToast(operationType === OperationType.DELETE ? 'Could not delete. Try again' : 'Could not save. Try again');
-  try {
-    handleFirestoreError(err, operationType, path);
-  } catch {
-    // Already logged and shown to the user
-  }
+  logFirestoreError(err, operationType, path);
 }
 
 // Firestore writes only settle once the server replies, so stop waiting when there is no connection
@@ -460,70 +466,131 @@ function clearSyncedDraft(docs) {
   showToast('Workout saved');
 }
 
+// Switch everything on screen and on the phone to this account. What a guest did moves to the account they sign in to.
+function useAccount(user) {
+  const uid = user?.uid || '';
+  if (uid === accountId) return;
+  const wasGuest = !accountId;
+  const guest = {
+    session: wasGuest ? state.activeSession : loadActiveSession(''),
+    checkIns: loadCheckIns(''),
+    puDone: loadPuDone(''),
+    goals: loadGoals(''),
+    settings: loadSettings('')
+  };
+  accountId = uid;
+  writePhone(ACCOUNT_KEY, uid || null);
+
+  let session = guest.session;
+  let settings = guest.settings;
+  if (uid) {
+    const own = loadActiveSession();
+    if (!session) session = own;
+    else if (own && !own.docId) session.exercises.push(...own.exercises);
+    saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
+    savePuDone({ ...guest.puDone, ...loadPuDone() });
+    if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY].forEach((base) => writePhone(base, null));
+    settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
+  }
+
+  pendingSettings = settings?.pending || {};
+  settingsOnServer = null;
+  finishedThisVisit.clear();
+  Object.assign(state, DEFAULT_SETTINGS, settings?.values, {
+    activeSession: session,
+    feel: normalizeFeel(loadCheckIns()[dayKey()]),
+    selectedDay: dayKey(),
+    recIndex: 0,
+    workouts: [],
+    customRoutines: [],
+    nutritionLogs: []
+  });
+  saveActiveSession();
+  goalsEdited = false;
+  document.getElementById('feel-feedback').textContent = '';
+  renderAll();
+  renderWorkout();
+}
+
+// Follow live data. If the connection to it breaks, try again instead of stopping for good.
+function listen(getRef, path, onData, onError) {
+  let stop = null;
+  let timer = null;
+  let ended = false;
+  let wait = 2000;
+  const start = () => {
+    stop = onSnapshot(getRef(), { includeMetadataChanges: true }, (snap) => { wait = 2000; onData(snap); }, (err) => {
+      logFirestoreError(err, OperationType.LIST, path);
+      onError?.(err);
+      if (ended) return;
+      timer = setTimeout(start, wait);
+      wait = Math.min(60000, wait * 2);
+    });
+  };
+  start();
+  unsubs.push(() => { ended = true; clearTimeout(timer); stop?.(); });
+}
+
+function startSync(user) {
+  clearListeners();
+  // Skip redrawing when only the sync status changed
+  const listenTo = (col, getRef, onDocs, onSnap, onError) => {
+    let loaded = false;
+    listen(getRef, col, (snap) => {
+      if (!loaded || snap.docChanges().length) {
+        loaded = true;
+        onDocs(snap.docs.map((d) => ({ docId: d.id, ...d.data() })));
+      }
+      onSnap?.(snap);
+    }, onError);
+  };
+  const mine = (col, ...more) => query(collection(db, col), where('ownerId', '==', user.uid), ...more);
+
+  let ordered = true;
+  listenTo('workouts', () => (ordered ? mine('workouts', orderBy('date', 'desc')) : mine('workouts')), (docs) => {
+    state.workouts = docs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    renderAll();
+  }, (snap) => clearSyncedDraft(snap.docs), (err) => {
+    if (String(err?.message || '').includes('index')) ordered = false;
+  });
+
+  listenTo('routines', () => mine('routines'), (docs) => {
+    state.customRoutines = docs.map((d) => ({ id: d.docId, isCustom: true, ...d }));
+    renderPlans();
+    renderToday();
+  });
+
+  listenTo('nutritionLogs', () => mine('nutritionLogs'), (docs) => {
+    state.nutritionLogs = docs;
+    renderFood();
+    renderToday();
+  });
+
+  listen(() => doc(db, 'userSettings', user.uid), 'userSettings', (snap) => {
+    if (snap.exists()) {
+      settingsOnServer = true;
+      const next = { ...cleanSettings(snap.data()), ...pendingSettings };
+      const changed = Object.keys(next).some((k) => state[k] !== next[k]);
+      Object.assign(state, next);
+      noteWeeklyGoal(state.weeklyGoal);
+      saveSettingsCopy();
+      if (changed) renderAll();
+    } else if (!snap.metadata.fromCache && settingsOnServer === null) {
+      settingsOnServer = false;
+      // A new account keeps what was chosen before signing in
+      if (Object.keys(DEFAULT_SETTINGS).some((k) => state[k] !== DEFAULT_SETTINGS[k])) pendingSettings = currentSettings();
+    }
+    flushSettings();
+  });
+}
+
 onAuthStateChanged(auth, (user) => {
   clearListeners();
   state.user = user;
-  const authBtn = document.getElementById('auth-btn');
-
-  if (!user) {
-    authBtn.textContent = 'Sign in';
-    state.workouts = [];
-    state.customRoutines = [];
-    state.nutritionLogs = [];
-    renderAll();
-    return;
-  }
-
-  authBtn.textContent = 'Sign out';
-
-  const qWorkouts = query(collection(db, 'workouts'), where('ownerId', '==', user.uid), orderBy('date', 'desc'));
-  let loaded = false;
-  unsubs.push(onSnapshot(qWorkouts, { includeMetadataChanges: true }, (snap) => {
-    // Skip redrawing when only the sync status changed
-    if (!loaded || snap.docChanges().length) {
-      loaded = true;
-      state.workouts = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
-      renderAll();
-    }
-    clearSyncedDraft(snap.docs);
-  }, (err) => {
-    if (String(err?.message || '').includes('index')) {
-      const qSimple = query(collection(db, 'workouts'), where('ownerId', '==', user.uid));
-      unsubs.push(onSnapshot(qSimple, (s2) => {
-        state.workouts = s2.docs.map((d) => ({ docId: d.id, ...d.data() }))
-          .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-        renderAll();
-      }, (e2) => handleFirestoreError(e2, OperationType.LIST, 'workouts')));
-    } else {
-      handleFirestoreError(err, OperationType.LIST, 'workouts');
-    }
-  }));
-
-  unsubs.push(onSnapshot(query(collection(db, 'routines'), where('ownerId', '==', user.uid)), (snap) => {
-    state.customRoutines = snap.docs.map((d) => ({ id: d.id, docId: d.id, isCustom: true, ...d.data() }));
-    renderPlans();
-    renderToday();
-  }, (err) => handleFirestoreError(err, OperationType.LIST, 'routines')));
-
-  unsubs.push(onSnapshot(query(collection(db, 'nutritionLogs'), where('ownerId', '==', user.uid)), (snap) => {
-    state.nutritionLogs = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
-    renderFood();
-    renderToday();
-  }, (err) => handleFirestoreError(err, OperationType.LIST, 'nutritionLogs')));
-
-  unsubs.push(onSnapshot(doc(db, 'userSettings', user.uid), (snap) => {
-    if (snap.exists()) {
-      const d = snap.data();
-      state.unit = d.unit === 'kg' ? 'kg' : 'lb';
-      state.weeklyGoal = clampNum(d.weeklyGoal, 1, 7, 4);
-      state.equip = ['gym', 'db', 'bw'].includes(d.equip) ? d.equip : 'gym';
-      state.calorieTarget = clampNum(d.calorieTarget, 800, 10000, 2200);
-      state.proteinTarget = clampNum(d.proteinTarget, 20, 500, 150);
-      state.carbsTarget = clampNum(d.carbsTarget, 0, 1500, 220);
-      state.fatTarget = clampNum(d.fatTarget, 10, 400, 70);
-      renderAll();
-    }
-  }, (err) => handleFirestoreError(err, OperationType.GET, `userSettings/${user.uid}`)));
+  useAccount(user);
+  document.getElementById('auth-btn').textContent = user ? 'Sign out' : 'Sign in';
+  if (user) startSync(user);
 });
 
 document.getElementById('auth-btn').addEventListener('click', async () => {
@@ -541,23 +608,36 @@ document.getElementById('auth-btn').addEventListener('click', async () => {
   }
 });
 
-async function persistSettings() {
-  if (!auth.currentUser) return false;
-  const uid = auth.currentUser.uid;
+const currentSettings = () => Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((k) => [k, state[k]]));
+const saveSettingsCopy = () => writePhone(keyFor(SETTINGS_KEY), JSON.stringify({ values: currentSettings(), pending: pendingSettings }));
+
+// Save only what changed, so settings this phone has not loaded yet are never overwritten
+async function persistSettings(patch) {
+  if ('weeklyGoal' in patch) {
+    noteWeeklyGoal(state.weeklyGoal);
+    noteWeeklyGoal(patch.weeklyGoal);
+  }
+  Object.assign(state, patch);
+  pendingSettings = { ...pendingSettings, ...patch };
+  saveSettingsCopy();
+  return flushSettings();
+}
+
+async function flushSettings() {
+  const uid = auth.currentUser?.uid;
+  if (!uid || uid !== accountId) return false;
+  // Without an answer from the server yet, the change waits on the phone
+  if (settingsOnServer === null || !Object.keys(pendingSettings).length) return true;
+  const existed = settingsOnServer;
+  const changes = existed ? pendingSettings : currentSettings();
+  settingsOnServer = true;
+  pendingSettings = {};
+  saveSettingsCopy();
   try {
-    await settlesInTime(setDoc(doc(db, 'userSettings', uid), {
-      ownerId: uid,
-      unit: state.unit,
-      weeklyGoal: Number(state.weeklyGoal),
-      equip: state.equip,
-      calorieTarget: Math.round(clampNum(state.calorieTarget, 800, 10000, 2200)),
-      proteinTarget: Math.round(clampNum(state.proteinTarget, 20, 500, 150)),
-      carbsTarget: Math.round(clampNum(state.carbsTarget, 0, 1500, 220)),
-      fatTarget: Math.round(clampNum(state.fatTarget, 10, 400, 70)),
-      updatedAt: new Date().toISOString()
-    }, { merge: true }), LOG_WAIT_MS);
+    await settlesInTime(setDoc(doc(db, 'userSettings', uid), { ownerId: uid, ...changes, updatedAt: new Date().toISOString() }, { merge: true }), LOG_WAIT_MS);
     return true;
   } catch (err) {
+    if (uid === accountId) settingsOnServer = existed;
     reportWriteError(err, OperationType.WRITE, `userSettings/${uid}`);
     return false;
   }
@@ -566,6 +646,7 @@ async function persistSettings() {
 // Tabs
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 function switchTab(tabId) {
+  if (document.getElementById('panel-' + tabId)?.hidden) window.scrollTo(0, 0);
   tabs.forEach((t) => {
     const active = t.dataset.tab === tabId;
     t.setAttribute('aria-selected', String(active));
@@ -600,9 +681,7 @@ document.querySelectorAll('[data-goto-tab]').forEach((b) => {
 // Weight units
 document.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.unit === state.unit) return;
-  state.unit = b.dataset.unit;
-  document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
-  persistSettings();
+  persistSettings({ unit: b.dataset.unit });
   renderAll();
 }));
 
@@ -616,11 +695,13 @@ function searchRank(words, text) {
 }
 
 // Smart rep/weight helpers
+// Every set of an exercise in a workout, even when it was added more than once
+const setsOf = (workout, exId) => (workout.exercises || []).filter((e) => e.id === exId).flatMap((e) => e.sets || []);
 function getLastPerformance(exId) {
   for (const h of state.workouts) {
     if (h.type !== 'strength') continue;
-    const found = (h.exercises || []).find((e) => e.id === exId);
-    if (found && found.sets?.length) return found.sets;
+    const sets = setsOf(h, exId);
+    if (sets.length) return sets;
   }
   return null;
 }
@@ -629,9 +710,7 @@ function getBestE1RM(exId) {
   let best = 0;
   for (const h of state.workouts) {
     if (h.type !== 'strength' || (h.docId && h.docId === state.activeSession?.docId)) continue;
-    const found = (h.exercises || []).find((e) => e.id === exId);
-    if (!found) continue;
-    for (const s of found.sets || []) best = Math.max(best, epley(Number(s.w) || 0, Number(s.r) || 0));
+    for (const s of setsOf(h, exId)) best = Math.max(best, epley(Number(s.w) || 0, Number(s.r) || 0));
   }
   return best;
 }
@@ -677,12 +756,10 @@ function renderToday() {
   document.getElementById('own-workout-btn').hidden = Boolean(state.activeSession);
 
   document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
-    const ex = EX_MAP[item.id];
-    if (!ex) return '';
     const t = getTarget(item.id, item.reps);
     const sets = state.feel === 'easy' ? Math.max(1, (Number(item.sets) || 1) - 1) : (Number(item.sets) || 1);
     const label = t.w > 0 ? `${fmtWeight(t.w)} ${state.unit} × ${t.r}` : `${t.r} reps`;
-    return `<div><span>${esc(ex.name)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
+    return `<div><span>${esc(EX_MAP[item.id]?.name || item.id)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
   }).join('');
 
   document.querySelectorAll('[data-equip]').forEach((b) => {
@@ -706,9 +783,8 @@ function renderToday() {
 
   // Weekly strip
   const now = new Date();
-  const weekAgo = new Date(now);
-  weekAgo.setDate(now.getDate() - 6);
-  const doneCount = state.workouts.filter((h) => new Date(h.date) >= weekAgo).length;
+  const weekStart = addDays(dayKey(now), -6);
+  const doneCount = state.workouts.filter((h) => dayKey(h.date) >= weekStart && dayKey(h.date) <= dayKey(now)).length;
   document.getElementById('week-count-text').textContent = `${doneCount}/${state.weeklyGoal}`;
 
   const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -737,9 +813,8 @@ function renderToday() {
 }
 
 document.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
-  state.equip = b.dataset.equip;
   state.recIndex = 0;
-  persistSettings();
+  persistSettings({ equip: b.dataset.equip });
   renderToday();
 }));
 document.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('click', () => {
@@ -790,9 +865,10 @@ function renderStreakCard(streak) {
 }
 
 document.getElementById('feel-submit-btn').addEventListener('click', () => {
+  const feel = normalizeFeel(state.feel);
+  startNewDay();
   const checkIns = loadCheckIns();
   const before = getStreak(checkIns);
-  const feel = normalizeFeel(state.feel);
   state.feel = feel;
   checkIns[dayKey()] = feel;
   saveCheckIns(checkIns);
@@ -821,18 +897,18 @@ document.getElementById('unlock-dialog').addEventListener('close', (e) => {
 
 // Start fresh when the app is reopened on a new day
 let shownDay = dayKey();
-document.addEventListener('visibilitychange', () => {
+function startNewDay() {
   const today = dayKey();
-  if (document.hidden || today === shownDay) return;
+  if (today === shownDay) return;
   if (state.selectedDay === shownDay) state.selectedDay = today;
   shownDay = today;
   state.feel = normalizeFeel(loadCheckIns()[today]);
   document.getElementById('feel-feedback').textContent = '';
   renderAll();
-});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) startNewDay(); });
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
-  state.weeklyGoal = clampNum(e.target.value, 1, 7, 4);
-  persistSettings();
+  persistSettings({ weeklyGoal: clampNum(e.target.value, 1, 7, 4) });
   renderToday();
 });
 document.getElementById('swap-plan-btn').addEventListener('click', () => { state.recIndex++; renderToday(); });
@@ -909,6 +985,7 @@ function renderWorkout() {
 
   const wrap = document.getElementById('active-exercises-container');
   wrap.innerHTML = '';
+  wrap.dataset.unit = state.unit;
 
   if (!state.activeSession.exercises.length) {
     wrap.innerHTML = `<div class="card"><p class="muted">Nothing here yet. Add your next exercise below.</p></div>`;
@@ -917,7 +994,6 @@ function renderWorkout() {
 
   state.activeSession.exercises.forEach((exEntry, exIdx) => {
     const ex = EX_MAP[exEntry.id] || { id: exEntry.id, name: exEntry.id, barbell: false };
-    const nextPending = exEntry.sets.find((s) => !s.done) || exEntry.sets[0];
     const card = document.createElement('div');
     card.className = 'ex-card';
 
@@ -925,7 +1001,7 @@ function renderWorkout() {
       <div class="set-grid${s.done ? ' set-done' : ''}">
         <span class="tabular muted" style="font-weight:600;text-align:center">${sIdx + 1}</span>
         <input type="number" inputmode="decimal" step="2.5" min="0" value="${s.w > 0 ? fmtWeight(s.w) : ''}" placeholder="0" data-ex="${exIdx}" data-set="${sIdx}" data-field="w" class="set-input" aria-label="Weight set ${sIdx + 1}" />
-        <input type="number" inputmode="numeric" step="1" min="0" value="${s.r}" data-ex="${exIdx}" data-set="${sIdx}" data-field="r" class="set-input" aria-label="Reps set ${sIdx + 1}" />
+        <input type="number" inputmode="numeric" step="1" min="0" value="${s.r || ''}" placeholder="0" data-ex="${exIdx}" data-set="${sIdx}" data-field="r" class="set-input" aria-label="Reps set ${sIdx + 1}" />
         <button type="button" data-toggle-done="${exIdx}:${sIdx}" aria-pressed="${s.done}" aria-label="Mark set ${sIdx + 1} complete" class="check-btn">✓</button>
       </div>
     `).join('');
@@ -934,7 +1010,7 @@ function renderWorkout() {
       <div class="ex-card-head">
         <h3>${esc(ex.name)}</h3>
         <div class="btn-row">
-          ${ex.barbell ? `<button type="button" data-plate-w="${clampNum(nextPending?.w, 0, 5000, 135)}" data-plate-name="${esc(ex.name)}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
+          ${ex.barbell ? `<button type="button" data-plate-ex="${exIdx}" class="btn btn-ghost btn-xs open-plate-btn">Plates</button>` : ''}
           <button type="button" data-rm-ex="${exIdx}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
         </div>
       </div>
@@ -973,6 +1049,18 @@ document.getElementById('active-exercises-container').addEventListener('input', 
 
 // The first weight typed fills the sets below it that are still blank
 document.getElementById('active-exercises-container').addEventListener('change', (e) => {
+  // A set left without reps can't stay checked off
+  const reps = e.target.closest('.set-input[data-field="r"]');
+  const emptied = reps && state.activeSession?.exercises[Number(reps.dataset.ex)]?.sets[Number(reps.dataset.set)];
+  if (emptied?.done && !emptied.r) {
+    emptied.done = false;
+    saveActiveSession();
+    updateWorkoutMetrics();
+    reps.closest('.set-grid').classList.remove('set-done');
+    reps.closest('.set-grid').querySelector('.check-btn').setAttribute('aria-pressed', 'false');
+    showToast('Enter your reps first');
+    return;
+  }
   const inp = e.target.closest('.set-input[data-field="w"]');
   const entry = inp && state.activeSession?.exercises[Number(inp.dataset.ex)];
   const from = Number(inp?.dataset.set);
@@ -995,6 +1083,11 @@ document.getElementById('active-exercises-container').addEventListener('click', 
     const ex = state.activeSession.exercises[exIdx];
     const s = ex?.sets[setIdx];
     if (!s) return;
+    if (!s.done && !s.r) {
+      showToast('Enter your reps first');
+      document.querySelector(`.set-input[data-field="r"][data-ex="${exIdx}"][data-set="${setIdx}"]`)?.focus();
+      return;
+    }
     s.done = !s.done;
     if (s.done) {
       const prevBest = getBestE1RM(ex.id);
@@ -1018,7 +1111,7 @@ document.getElementById('active-exercises-container').addEventListener('click', 
   const delBtn = e.target.closest('[data-del-set]');
   if (delBtn) {
     const sets = state.activeSession.exercises[Number(delBtn.dataset.delSet)]?.sets;
-    if (sets && sets.length > 1) { sets.pop(); saveActiveSession(); renderWorkout(); }
+    if (sets && sets.length > 1 && (!sets[sets.length - 1].done || confirmTap(delBtn))) { sets.pop(); saveActiveSession(); renderWorkout(); }
     return;
   }
   const rmEx = e.target.closest('[data-rm-ex]');
@@ -1030,7 +1123,8 @@ document.getElementById('active-exercises-container').addEventListener('click', 
     return;
   }
   const plateBtn = e.target.closest('.open-plate-btn');
-  if (plateBtn) openPlateCalculator(Number(plateBtn.dataset.plateW), plateBtn.dataset.plateName);
+  const plateEx = state.activeSession.exercises[Number(plateBtn?.dataset.plateEx)];
+  if (plateEx) openPlateCalculator((plateEx.sets.find((s) => !s.done) || plateEx.sets[0]).w, EX_MAP[plateEx.id]?.name);
 });
 
 document.getElementById('discard-session-btn').addEventListener('click', (ev) => {
@@ -1071,25 +1165,35 @@ function finishFailed(err) {
 const finishBtns = [document.getElementById('finish-session-btn'), document.getElementById('finish-session-btn-end')];
 async function finishSession() {
   if (!state.activeSession) return;
+  if (!completedExercises(state.activeSession).length) { showToast('Check off at least one set'); return; }
+  finishBtns.forEach((b) => { b.disabled = true; });
+  let user;
+  try {
+    user = await requireAuthUser();
+  } catch (err) {
+    reportWriteError(err, OperationType.CREATE, 'workouts');
+    return;
+  } finally {
+    finishBtns.forEach((b) => { b.disabled = false; });
+  }
+  if (!state.activeSession) return;
   const completedEx = completedExercises(state.activeSession);
-  if (!completedEx.length) { showToast('Check off at least one set'); return; }
+  if (!completedEx.length) return;
 
-  const newPrs = [];
+  const bests = new Map();
   let totalVol = 0, totalSets = 0;
   for (const e of completedEx) {
-    const oldBest = getBestE1RM(e.id);
-    let sessionBest = 0;
-    for (const s of e.sets) { totalSets++; totalVol += s.w * s.r; sessionBest = Math.max(sessionBest, epley(s.w, s.r)); }
-    if (sessionBest > oldBest && oldBest > 0) newPrs.push({ name: EX_MAP[e.id]?.name || e.id, val: `${fmtWeight(sessionBest)} ${state.unit}` });
+    for (const s of e.sets) { totalSets++; totalVol += s.w * s.r; bests.set(e.id, Math.max(bests.get(e.id) || 0, epley(s.w, s.r))); }
   }
+  const newPrs = [...bests]
+    .filter(([id, best]) => getBestE1RM(id) > 0 && best > getBestE1RM(id))
+    .map(([id, best]) => ({ name: EX_MAP[id]?.name || id, val: `${fmtWeight(best)} ${state.unit}` }));
 
   const name = state.activeSession.name || 'Workout';
   const finishers = sessionFinishers(state.activeSession);
   finishBtns.forEach((b) => { b.disabled = true; });
   try {
-    const user = await requireAuthUser();
     const session = state.activeSession;
-    if (!session) return;
     session.docId ||= doc(collection(db, 'workouts')).id;
     session.finishedAt ||= new Date().toISOString();
     finishedThisVisit.add(session.docId);
@@ -1299,17 +1403,30 @@ document.getElementById('plans-filter-row').addEventListener('click', (e) => {
   state.planGoal = b.dataset.planGoal;
   renderPlans();
 });
+// Starting a plan never throws away the workout in progress without asking
+const replaceDlg = document.getElementById('replace-dialog');
+function askToReplace(routine) {
+  const done = allSets(state.activeSession).filter((s) => s.done).length;
+  document.getElementById('replace-text').textContent = `${state.activeSession.name} has ${done === 1 ? '1 finished set' : `${done} finished sets`}. Starting ${routine.name} erases it.`;
+  replaceDlg.returnValue = '';
+  replaceDlg.showModal();
+  replaceDlg.addEventListener('close', () => {
+    if (replaceDlg.returnValue === 'replace') startSession(routine);
+    if (replaceDlg.returnValue === 'keep') switchTab('workout');
+  }, { once: true });
+}
 document.getElementById('plans-groups').addEventListener('click', async (e) => {
   const sBtn = e.target.closest('[data-start-routine]');
   if (sBtn) {
     const r = getAllRoutines().find((x) => x.id === sBtn.dataset.startRoutine);
-    if (r) startSession(r);
+    if (r && state.activeSession?.exercises.length && !state.activeSession.docId) askToReplace(r);
+    else if (r) startSession(r);
     return;
   }
   const dBtn = e.target.closest('[data-del-routine]');
   if (dBtn && confirmTap(dBtn)) {
     try {
-      await deleteDoc(doc(db, 'routines', dBtn.dataset.delRoutine));
+      await settlesInTime(deleteDoc(doc(db, 'routines', dBtn.dataset.delRoutine)), LOG_WAIT_MS);
       showToast('Plan deleted');
     } catch (err) {
       reportWriteError(err, OperationType.DELETE, `routines/${dBtn.dataset.delRoutine}`);
@@ -1439,12 +1556,13 @@ function renderMacroPie(pro, carbs, fat, cal) {
 
 function renderFood() {
   document.getElementById('nutrition-day-input').value = state.selectedDay;
-  document.getElementById('target-cal-input').value = String(state.calorieTarget);
-  document.getElementById('target-pro-input').value = String(state.proteinTarget);
-  const targetCEl = document.getElementById('target-c-input');
-  const targetFEl = document.getElementById('target-f-input');
-  if (targetCEl) targetCEl.value = String(state.carbsTarget);
-  if (targetFEl) targetFEl.value = String(state.fatTarget);
+  // Keep goals that are still being typed
+  if (!goalsEdited) {
+    document.getElementById('target-cal-input').value = String(state.calorieTarget);
+    document.getElementById('target-pro-input').value = String(state.proteinTarget);
+    document.getElementById('target-c-input').value = String(state.carbsTarget);
+    document.getElementById('target-f-input').value = String(state.fatTarget);
+  }
 
   const meals = state.nutritionLogs.filter((m) => m.day === state.selectedDay);
   const cal = meals.reduce((s, m) => s + clampNum(m.calories, 0, 15000, 0), 0);
@@ -1503,11 +1621,12 @@ async function saveMeal(entry) {
   const protein = Math.round(clampNum(entry?.protein, 0, 1000, 0));
   const carbs = Math.round(clampNum(entry?.carbs, 0, 2000, 0));
   const fat = Math.round(clampNum(entry?.fat, 0, 1000, 0));
+  const day = () => { startNewDay(); return state.selectedDay; };
   try {
     const user = await requireAuthUser();
     await addEntry('nutritionLogs', {
       ownerId: user.uid,
-      day: state.selectedDay,
+      day: day(),
       label,
       calories,
       protein,
@@ -1596,6 +1715,10 @@ document.getElementById('meal-label').addEventListener('input', (e) => {
   renderServing();
   renderFoodMatches(findFoods(e.target.value));
 });
+Object.entries(foodFields).forEach(([key, id]) => document.getElementById(id).addEventListener('input', (e) => {
+  // A corrected number becomes part of the serving, so − and + keep it
+  if (pickedFood) pickedFood[key] = clampNum(e.target.value, 0, 15000, 0) / pickedFood.count;
+}));
 mealForm.addEventListener('input', updateMealClear);
 document.getElementById('food-matches').addEventListener('click', (e) => {
   const b = e.target.closest('[data-food]');
@@ -1653,12 +1776,13 @@ document.getElementById('meal-list').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-del-meal]');
   if (!b || !confirmTap(b)) return;
   try {
-    await deleteDoc(doc(db, 'nutritionLogs', b.dataset.delMeal));
+    await settlesInTime(deleteDoc(doc(db, 'nutritionLogs', b.dataset.delMeal)), LOG_WAIT_MS);
     showToast('Removed');
   } catch (err) {
     reportWriteError(err, OperationType.DELETE, `nutritionLogs/${b.dataset.delMeal}`);
   }
 });
+document.getElementById('target-form').addEventListener('input', () => { goalsEdited = true; });
 document.getElementById('target-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const parseTarget = (id, min, max, fallback) => {
@@ -1671,11 +1795,8 @@ document.getElementById('target-form').addEventListener('submit', async (e) => {
   const nextFat = parseTarget('target-f-input', 10, 400, state.fatTarget);
   try {
     await requireAuthUser();
-    state.calorieTarget = nextCal;
-    state.proteinTarget = nextPro;
-    state.carbsTarget = nextCarbs;
-    state.fatTarget = nextFat;
-    const saved = await persistSettings();
+    goalsEdited = false;
+    const saved = await persistSettings({ calorieTarget: nextCal, proteinTarget: nextPro, carbsTarget: nextCarbs, fatTarget: nextFat });
     renderFood();
     renderToday();
     if (saved) showToast('Goals saved');
@@ -1730,13 +1851,18 @@ function drawE1RMChart(exId) {
   const wrap = document.getElementById('e1rm-chart-wrap');
   if (!exId) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">Log lifts to see your strength trend.</p>`; return; }
   const pts = [];
+  const reps = [];
   for (const h of [...state.workouts].reverse()) {
     if (h.type !== 'strength') continue;
-    const found = (h.exercises || []).find((e) => e.id === exId);
-    if (!found?.sets?.length) continue;
-    const best = Math.max(...found.sets.map((s) => epley(s.w, s.r)));
+    const sets = setsOf(h, exId);
+    if (!sets.length) continue;
+    const best = Math.max(...sets.map((s) => epley(s.w, s.r)));
     if (best > 0) pts.push({ date: fmtShortDate(h.date), val: fmtWeight(best) });
+    else reps.push({ date: fmtShortDate(h.date), val: Math.max(...sets.map((s) => Number(s.r) || 0)) });
   }
+  // Lifts done without weight show their best reps instead
+  const byReps = !pts.length && reps.length > 0;
+  if (byReps) pts.push(...reps);
   if (!pts.length) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">No sets yet for this lift.</p>`; return; }
   // Draw at the real width so the newest lift always fits and labels stay readable
   const w = Math.max(240, wrap.clientWidth || 340), h = 170, padL = 38, padR = 24, padT = 22, padB = 26;
@@ -1755,7 +1881,7 @@ function drawE1RMChart(exId) {
       <text x="${padL - 6}" y="${h - padB + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(minV)}</text>
       ${coords.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
       ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" />${labeled(i, 34) ? `<text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>` : ''}${labeled(i, 48) ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
-    </svg>`;
+    </svg>${byReps ? '<p class="muted" style="text-align:center">Most reps in one set</p>' : ''}`;
 }
 document.getElementById('chart-exercise-select').addEventListener('change', (e) => drawE1RMChart(e.target.value));
 window.addEventListener('resize', () => {
@@ -1766,12 +1892,14 @@ document.getElementById('export-csv-btn').addEventListener('click', () => {
   if (!state.workouts.length) { showToast('No workouts to export'); return; }
   const rows = ['date,workout,type,exercise,weight_lb,reps'];
   for (const h of state.workouts) {
+    // The day and time on this phone, not universal time
+    const when = `${dayKey(h.date)} ${new Date(h.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     if (h.type === 'cardio') {
-      rows.push([h.date, h.name, 'cardio', '', 0, 0].map(csvCell).join(','));
+      rows.push([when, h.name, 'cardio', '', 0, 0].map(csvCell).join(','));
     } else {
       for (const e of h.exercises || []) {
         for (const s of e.sets || []) {
-          rows.push([h.date, h.name, 'strength', EX_MAP[e.id]?.name || e.id, Number(s.w) || 0, Number(s.r) || 0].map(csvCell).join(','));
+          rows.push([when, h.name, 'strength', EX_MAP[e.id]?.name || e.id, Number(s.w) || 0, Number(s.r) || 0].map(csvCell).join(','));
         }
       }
     }
@@ -1785,31 +1913,44 @@ document.getElementById('export-csv-btn').addEventListener('click', () => {
 });
 
 document.getElementById('delete-account-btn').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget;
   const user = auth.currentUser;
   if (!user) { showToast('Sign in first'); return; }
-  if (!confirmTap(ev.currentTarget)) return;
+  if (!confirmTap(btn)) return;
+  btn.disabled = true;
+  const { uid } = user;
+  // Without a connection nothing may be deleted, so stop instead of queuing it
+  const online = async (work) => {
+    if (!navigator.onLine || !(await settlesInTime(work, 20000))) throw Object.assign(new Error('Offline'), { code: 'unavailable' });
+    return work;
+  };
   try {
-    const uid = user.uid;
+    if (!navigator.onLine) throw Object.assign(new Error('Offline'), { code: 'unavailable' });
+    // Prove the account can be deleted before touching any data
+    await confirmRecentSignIn(user);
+    clearListeners();
     for (const col of ['workouts', 'routines', 'nutritionLogs']) {
-      const snap = await getDocs(query(collection(db, col), where('ownerId', '==', uid)));
-      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, col, d.id))));
+      const snap = await online(getDocsFromServer(query(collection(db, col), where('ownerId', '==', uid))));
+      await online(Promise.all(snap.docs.map((d) => deleteDoc(d.ref))));
     }
-    await deleteDoc(doc(db, 'userSettings', uid)).catch(() => {});
+    await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    state.workouts = [];
-    state.customRoutines = [];
-    state.nutritionLogs = [];
-    state.activeSession = null;
-    saveActiveSession();
-    renderAll();
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    useAccount(null);
     switchTab('today');
     showToast('Account deleted');
     // Also erase the copy kept on this phone, then restart with an empty one
-    clearListeners();
     await terminate(db).then(() => clearIndexedDbPersistence(db)).catch(() => {});
     setTimeout(() => location.reload(), 1200);
   } catch (err) {
-    showToast(err?.code === 'auth/requires-recent-login' ? 'Sign out and back in to delete' : 'Could not delete account');
+    const code = String(err?.code || '');
+    showToast(code === 'unavailable' || code === 'auth/network-request-failed' ? 'Connect to the internet to delete your account'
+      : code === 'auth/user-mismatch' ? 'Pick the Google account you use here'
+        : code === 'auth/cancelled-by-user' || code === 'auth/popup-closed-by-user' ? 'Account not deleted'
+          : code.startsWith('auth/') ? 'Sign out, sign in again, then delete' : 'Could not delete everything. Try again');
+    if (auth.currentUser) startSync(auth.currentUser);
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -1841,7 +1982,7 @@ function getNextPeak(exId) {
   let best = null;
   for (const h of state.workouts) {
     if (h.type !== 'strength' || (h.docId && h.docId === state.activeSession?.docId)) continue;
-    for (const s of (h.exercises || []).find((e) => e.id === exId)?.sets || []) {
+    for (const s of setsOf(h, exId)) {
       const est = epley(s.w, s.r);
       if (est > (best?.est || 0)) best = { w: Number(s.w), r: Number(s.r), est };
     }
@@ -1981,6 +2122,9 @@ function renderAll() {
   renderFood();
   renderProgress();
   if (open) renderPlusUltra();
+  // The boxes hold numbers in the old unit until they are redrawn
+  const boxes = document.getElementById('active-exercises-container');
+  if (state.activeSession && boxes.dataset.unit !== state.unit) renderWorkout();
 }
 
 renderAll();
