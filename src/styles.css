@@ -14,6 +14,7 @@
   --warning: #8a4b33;
   --error: #a8322d;
   --link: #28604a;
+  --mark-leaf: #afccb2;
   --chart-1: #567a55;
   --chart-2: #3f719b;
   --chart-3: #ab5640;
@@ -48,6 +49,7 @@
     --warning: #dc9c84;
     --error: #ee8f86;
     --link: #afccb2;
+    --mark-leaf: #41684f;
     --chart-1: #7fa684;
     --chart-2: #6c9cc6;
     --chart-3: #d1866e;
@@ -81,6 +83,7 @@
   --warning: #dc9c84;
   --error: #ee8f86;
   --link: #afccb2;
+  --mark-leaf: #41684f;
   --chart-1: #7fa684;
   --chart-2: #6c9cc6;
   --chart-3: #d1866e;
@@ -146,10 +149,13 @@ h3 { font-size: 0.92rem; font-weight: 650; }
   background: var(--primary); color: var(--primary-foreground);
   display: grid; place-items: center; flex-shrink: 0;
 }
+.brand-mark .mark { width: 100%; height: 100%; }
+.mark-flame { fill: currentColor; stroke: currentColor; }
+.mark-leaf { fill: var(--mark-leaf); stroke: var(--mark-leaf); }
 .brand-mark .bolt { display: none; width: 20px; height: 20px; }
 .brand-mark.gold { background: var(--gold); color: var(--gold-fg); }
 .brand-mark.gold .bolt { display: block; }
-.brand-mark.gold svg:not(.bolt) { display: none; }
+.brand-mark.gold .mark { display: none; }
 .header-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .header-actions .btn { white-space: nowrap; flex-shrink: 0; }
 
@@ -582,7 +588,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .plate-chip { position: relative; z-index: 1; width: 34px; border-radius: 6px; display: grid; place-items: center; color: var(--primary-foreground); font-size: 12px; font-weight: 700; }
 .checklist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; max-height: 220px; overflow-y: auto; }
 .check-item { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--background); font-size: 12.5px; cursor: pointer; }
-.summary-check { width: 48px; height: 48px; border-radius: 14px; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); display: grid; place-items: center; font-size: 22px; font-weight: 800; margin: 0 auto; }
+.sunrise { display: block; margin: 0 auto; }
 
 /* Daily Check-in & Streak */
 .feel-footer { align-items: center; gap: 8px; }
