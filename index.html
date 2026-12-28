@@ -470,6 +470,24 @@
     </div>
   </dialog>
 
+  <!-- Show me: how to do one exercise -->
+  <dialog id="guide-dialog" class="sheet" closedby="any" aria-labelledby="guide-title">
+    <div class="dialog-head">
+      <h1 id="guide-title"></h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="guide-stage">
+        <div id="guide-art"></div>
+        <button id="guide-pause" type="button" class="btn btn-ghost btn-xs">Pause</button>
+      </div>
+      <ol id="guide-steps" class="guide-steps"></ol>
+      <p class="guide-watch"><strong>Watch out:</strong> <span id="guide-watch"></span></p>
+      <p class="muted">Start light while you learn it. Stop if anything hurts.</p>
+    </div>
+    <div class="sheet-foot"><form method="dialog"><button type="submit" class="btn btn-primary full">Got it</button></form></div>
+  </dialog>
+
   <!-- Plan builder. A tap outside does not close it, so a half-made plan is not lost. -->
   <dialog id="routine-dialog" class="sheet tall" aria-labelledby="routine-dialog-title">
     <div class="dialog-head">

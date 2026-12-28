@@ -475,7 +475,43 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 }
 .ex-fold strong { display: block; font-size: 14.5px; }
 .ex-fold-open { font-weight: 600; }
-.last-time { padding: 9px 14px; font-size: 13px; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+.ex-sub { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.last-time { flex: 1; padding: 9px 0; font-size: 13px; color: var(--muted-foreground); }
+.guide-btn { flex: none; margin-left: auto; min-height: 44px; gap: 5px; white-space: nowrap; }
+.guide-btn svg { width: 17px; height: 17px; fill: currentColor; }
+.guide-btn path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Show me */
+.guide-stage { position: relative; background: var(--background); border: 1px solid var(--border); border-radius: 14px; }
+#guide-art { display: flex; justify-content: center; padding: 10px; }
+#guide-art > svg { width: min(100%, 250px); height: auto; }
+#guide-art figure { flex: 1; min-width: 0; margin: 0; text-align: center; font-size: 13px; font-weight: 600; }
+#guide-pause { position: absolute; right: 8px; bottom: 8px; }
+.guide-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.4; }
+.guide-steps li { display: flex; gap: 12px; align-items: center; counter-increment: step; }
+.guide-steps li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary); color: var(--secondary-foreground); font-weight: 700; font-size: 14px; }
+.guide-watch { padding: 10px 12px; border-radius: 10px; background: var(--secondary); color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }
+#guide-art { --body: var(--primary); --near: color-mix(in srgb, var(--primary) 78%, var(--background)); --far: color-mix(in srgb, var(--primary) 55%, var(--background)); --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
+#guide-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#guide-art .g-floor { stroke: var(--border); stroke-width: 2; }
+#guide-art .g-leg { stroke: var(--body); stroke-width: 12; }
+#guide-art .g-far-leg { stroke: var(--far); stroke-width: 12; }
+#guide-art .g-arm { stroke: var(--near); stroke-width: 9; }
+#guide-art .g-far-arm { stroke: var(--far); stroke-width: 9; }
+#guide-art .g-back { stroke: var(--body); stroke-width: 22; }
+#guide-art .g-body { fill: var(--body); stroke: var(--body); stroke-width: 9; }
+#guide-art .g-fist { stroke: var(--near); stroke-width: 8; }
+#guide-art .g-head circle { fill: var(--background); }
+#guide-art .g-head .g-skull { fill: var(--body); }
+#guide-art .g-head path { stroke: var(--background); stroke-width: 1.8; }
+#guide-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
+#guide-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
+#guide-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }
+#guide-art .g-frame { stroke: var(--kit); stroke-width: 4; }
+#guide-art .g-pad { stroke: var(--kit); stroke-width: 8; }
+#guide-art .g-box { fill: var(--kit); }
+#guide-art .g-plate { fill: var(--mark-accent); stroke: var(--muted-foreground); stroke-width: 2; }
+#guide-art .g-hub, #guide-art .g-pad-end { fill: var(--muted-foreground); }
 .history-row-btn strong + .muted { display: block; }
 .chevron { font-size: 20px; color: var(--muted-foreground); }
 

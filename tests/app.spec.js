@@ -491,6 +491,57 @@ test('cardio logs from its sheet and can be undone', async ({ page, app }) => {
   await expect.poll(async () => (await saved('workouts', uid)).length).toBe(0);
 });
 
+test('Show me acts out the exercise and can be paused', async ({ page, app }) => {
+  await app.add('overhead press');
+  await app.add('zz own move');
+  // Only built-in exercises have a guide
+  await expect(page.locator('[data-guide]')).toHaveCount(1);
+  await page.click('[data-guide=ohp]');
+  await expect(page.locator('#guide-title')).toHaveText('Overhead Press');
+  await expect(page.locator('#guide-steps li')).toHaveCount(3);
+  const drawing = () => page.locator('#guide-art').innerHTML();
+  const first = await drawing();
+  await expect.poll(async () => (await drawing()) !== first).toBe(true);
+  await page.click('#guide-pause');
+  const paused = await drawing();
+  await page.waitForTimeout(300);
+  expect(await drawing()).toBe(paused);
+  await page.click('#guide-pause');
+  await expect.poll(async () => (await drawing()) !== paused).toBe(true);
+  await page.click('#guide-dialog .btn-primary');
+  await expect(page.locator('#guide-dialog')).toBeHidden();
+  const closed = await drawing();
+  await page.waitForTimeout(300);
+  expect(await drawing(), 'stops when closed').toBe(closed);
+  await expect(page.locator('#session-sets-count')).toHaveText('0/6');
+  // Phones set to less motion get two still pictures
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.click('[data-guide=ohp]');
+  await expect(page.locator('#guide-art figcaption')).toHaveText(['Start', 'Finish']);
+  await expect(page.locator('#guide-pause')).toBeHidden();
+});
+
+test('every built-in exercise has a guide that stays in the picture', async ({ page, app }) => {
+  const { EXERCISES } = await import('../src/data.js');
+  const { hasGuide, guideText, guideEnd, guideSvg } = await import('../src/guide.js');
+  expect(EXERCISES.filter((e) => !hasGuide(e.id)).map((e) => e.id)).toEqual([]);
+  const frames = EXERCISES.flatMap(({ id }) => {
+    expect(guideText(id).steps, id).toHaveLength(3);
+    expect(guideText(id).watch.length, id).toBeGreaterThan(20);
+    return Array.from({ length: guideEnd(id) * 10 + 1 }, (_, i) => [`${id} ${i / 10}`, guideSvg(id, i / 10, id)]);
+  });
+  const outside = await page.evaluate((list) => {
+    const host = document.getElementById('guide-art');
+    document.getElementById('guide-dialog').show();
+    return list.filter(([, svg]) => {
+      host.innerHTML = svg;
+      const box = host.querySelector('g').getBBox();
+      return /NaN|undefined/.test(svg) || box.x < 0 || box.y < -2 || box.x + box.width > 200 || box.y + box.height > 181;
+    }).map(([name]) => name);
+  }, frames);
+  expect(outside).toEqual([]);
+});
+
 for (const width of [320, 360, 390, 430]) {
   test(`every screen fits at ${width}px`, async ({ page, app }) => {
     await page.setViewportSize({ width, height: 740 });
@@ -529,6 +580,7 @@ for (const width of [320, 360, 390, 430]) {
     await app.check(0); await app.check(1);
     await expect(page.locator('.ex-fold')).toHaveCount(1);
     await check('workout');
+    await page.click('[data-guide]'); await check('show me'); await close();
     const tops = await page.locator('.tab-icon').evaluateAll((l) => [...new Set(l.map((i) => Math.round(i.getBoundingClientRect().top)))]);
     expect(tops, 'tab icons line up').toHaveLength(1);
     await page.click('[data-rm-ex]'); await check('undo');

@@ -25,6 +25,7 @@ import {
 } from './firebase.js';
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { FOODS } from './foods.js';
+import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 
 normalizeLocalhostRedirect();
 
@@ -1078,7 +1079,10 @@ function renderWorkout() {
           <button type="button" data-rm-ex="${exIdx}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
         </div>
       </div>
-      ${last ? `<p class="last-time tabular">Last time: ${fmtSets(last)}</p>` : ''}
+      ${last || hasGuide(ex.id) ? `<div class="ex-sub">
+        ${last ? `<p class="last-time tabular">Last time: ${fmtSets(last)}</p>` : ''}
+        ${hasGuide(ex.id) ? `<button type="button" data-guide="${esc(ex.id)}" aria-label="Show me ${esc(ex.name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>` : ''}
+      </div>` : ''}
       <div class="set-grid set-head">
         <span style="text-align:center">Set</span>
         <span style="text-align:center">${state.unit}</span>
@@ -1993,6 +1997,48 @@ function renderProgress() {
 }
 
 // A past workout opens with every set, ready to do again
+// "Show me": the small figure acting out an exercise
+const guideDlg = document.getElementById('guide-dialog');
+const guideArt = document.getElementById('guide-art');
+const guidePause = document.getElementById('guide-pause');
+const guideRun = { id: null, frame: 0, ms: 0, last: 0 };
+function playGuide(on) {
+  cancelAnimationFrame(guideRun.frame);
+  guidePause.textContent = on ? 'Pause' : 'Play';
+  if (!on) return;
+  guideRun.last = 0;
+  const step = (now) => {
+    // Never jump ahead after the phone was locked
+    guideRun.ms += guideRun.last ? Math.min(now - guideRun.last, 100) : 0;
+    guideRun.last = now;
+    guideArt.querySelector('g').innerHTML = drawGuide(guideRun.id, guidePosition(guideRun.id, guideRun.ms));
+    guideRun.frame = requestAnimationFrame(step);
+  };
+  guideRun.frame = requestAnimationFrame(step);
+}
+function openGuide(id) {
+  const { name } = EX_MAP[id];
+  const { steps, watch, still } = guideText(id);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  Object.assign(guideRun, { id, ms: 0 });
+  document.getElementById('guide-title').textContent = name;
+  document.getElementById('guide-steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
+  document.getElementById('guide-watch').textContent = watch;
+  guideArt.innerHTML = calm && !still
+    ? [[0, 'Start'], [guideEnd(id), 'Finish']].map(([pos, label]) => `<figure>${guideSvg(id, pos, `${esc(name)}, ${label.toLowerCase()}`)}<figcaption>${label}</figcaption></figure>`).join('')
+    : guideSvg(id, 0, `A figure doing the ${esc(name)}`);
+  guidePause.hidden = calm || still;
+  guideDlg.showModal();
+  guideDlg.querySelector('.dialog-body').scrollTop = 0;
+  playGuide(!calm && !still);
+}
+document.addEventListener('click', (e) => {
+  const id = e.target.closest('[data-guide]')?.dataset.guide;
+  if (id) openGuide(id);
+});
+guidePause.addEventListener('click', () => playGuide(guidePause.textContent === 'Play'));
+guideDlg.addEventListener('close', () => playGuide(false));
+
 const pastDlg = document.getElementById('workout-dialog');
 let pastWorkout = null;
 const repeatable = (h) => (h.type === 'strength' ? h.exercises || [] : []).filter((x) => x.id !== BONUS_REPS.id && x.sets?.length);
