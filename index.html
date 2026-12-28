@@ -11,6 +11,13 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/src/styles.css" />
+  <script>
+    // Apply the saved theme before the first paint
+    try {
+      const theme = localStorage.getItem('kinetik.theme.v1');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
 </head>
 <body>
   <div class="app-shell">
@@ -22,6 +29,7 @@
             <path d="M3 9.5v5" /><path d="M21 9.5v5" />
             <path d="M6.5 12h11" />
           </svg>
+          <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>
         </div>
         <h1>Kinetik</h1>
       </div>
@@ -47,12 +55,41 @@
       <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn">Plans</button>
       <button type="button" role="tab" id="tab-food" aria-selected="false" aria-controls="panel-food" data-tab="food" class="tab-btn">Food</button>
       <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn">Progress</button>
-      <button type="button" role="tab" id="tab-plusultra" aria-selected="false" aria-controls="panel-plusultra" data-tab="plusultra" class="tab-btn tab-plus-ultra" hidden>Plus Ultra</button>
+      <button type="button" role="tab" id="tab-plusultra" aria-selected="false" aria-controls="panel-plusultra" data-tab="plusultra" class="tab-btn tab-plus-ultra" aria-label="Plus Ultra" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg></button>
     </nav>
 
     <main>
       <!-- TODAY -->
       <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" class="panel animate-in">
+        <!-- Strong streak, shown once Plus Ultra is earned -->
+        <div id="streak-card" class="card compact-card stack-sm streak-card" hidden>
+          <div class="row-between">
+            <h3>Strong streak</h3>
+            <span class="pu-badge tabular"><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg> <span id="streak-card-count"></span></span>
+          </div>
+          <div id="streak-strip" class="streak-strip" role="list" aria-label="Last 7 days"></div>
+          <p id="streak-note" class="muted"></p>
+        </div>
+
+        <!-- Daily check-in -->
+        <div class="card compact-card stack-sm">
+          <div class="row-between">
+            <span class="eyebrow">How do you feel?</span>
+            <span id="strong-streak-text" class="streak-chip tabular"></span>
+          </div>
+          <div class="pill-group" role="group" aria-label="Daily readiness">
+            <button type="button" data-feel="easy" aria-pressed="false" class="pill-btn">Tired</button>
+            <button type="button" data-feel="normal" aria-pressed="true" class="pill-btn">Good</button>
+            <button type="button" data-feel="push" aria-pressed="false" class="pill-btn">Strong</button>
+          </div>
+          <div class="row-between feel-footer">
+            <p id="feel-note" class="muted">Match last session reps.</p>
+            <button id="feel-submit-btn" type="button" class="btn btn-primary btn-xs">Check in</button>
+          </div>
+          <p id="feel-feedback" class="feel-feedback" aria-live="polite"></p>
+          <button id="enter-ultra-btn" type="button" data-goto-tab="plusultra" class="btn btn-gold full" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg> Enter Plus Ultra</button>
+        </div>
+
         <!-- Recommended Workout (Hero) -->
         <div class="card hero-card stack">
           <div class="row-between">
@@ -75,8 +112,8 @@
           </div>
         </div>
 
-        <!-- Compact Status Row: Week + Readiness + Food -->
-        <div class="grid grid-3">
+        <!-- Compact Status Row: Week + Food -->
+        <div class="grid grid-2">
           <div class="card compact-card stack-sm">
             <div class="row-between">
               <span class="eyebrow">This week</span>
@@ -93,23 +130,6 @@
               <span class="muted">workouts</span>
             </div>
             <div id="week-days-strip" class="days-strip" aria-label="Days trained this week"></div>
-          </div>
-
-          <div class="card compact-card stack-sm">
-            <div class="row-between">
-              <span class="eyebrow">How do you feel?</span>
-              <span id="strong-streak-text" class="streak-chip tabular"></span>
-            </div>
-            <div class="pill-group" role="group" aria-label="Daily readiness">
-              <button type="button" data-feel="easy" aria-pressed="false" class="pill-btn">Tired</button>
-              <button type="button" data-feel="normal" aria-pressed="true" class="pill-btn">Good</button>
-              <button type="button" data-feel="push" aria-pressed="false" class="pill-btn">Strong</button>
-            </div>
-            <div class="row-between feel-footer">
-              <p id="feel-note" class="muted">Match last session reps.</p>
-              <button id="feel-submit-btn" type="button" class="btn btn-primary btn-xs">Check in</button>
-            </div>
-            <p id="feel-feedback" class="feel-feedback" aria-live="polite"></p>
           </div>
 
           <div class="card compact-card stack-sm">
@@ -168,6 +188,7 @@
           <div id="active-exercises-container" class="stack"></div>
 
           <button id="open-exercise-picker" type="button" class="btn btn-dashed full">+ Add exercise</button>
+          <button id="finish-session-btn-end" type="button" class="btn btn-primary full">Finish workout</button>
         </div>
       </section>
 
@@ -255,7 +276,7 @@
 
       <!-- PROGRESS -->
       <section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" hidden class="panel animate-in">
-        <div class="grid grid-3">
+        <div class="grid kpi-row">
           <div class="card kpi"><span class="muted">Workouts</span><strong id="stat-total-workouts" class="tabular">0</strong></div>
           <div class="card kpi"><span class="muted">Volume (30d)</span><strong id="stat-total-volume" class="tabular">0</strong></div>
           <div class="card kpi"><span class="muted">Cardio</span><strong id="stat-cardio-count" class="tabular">0</strong></div>
@@ -283,32 +304,30 @@
         </div>
       </section>
 
-      <!-- PLUS ULTRA (SECRET UNLOCKABLE TAB) -->
+      <!-- PLUS ULTRA (SECRET TAB: OPEN ON STRONG DAYS DURING A STREAK) -->
       <section id="panel-plusultra" role="tabpanel" aria-labelledby="tab-plusultra" hidden class="panel animate-in">
-        <div class="card pu-hero stack-sm">
-          <div class="row-between">
-            <p class="pu-eyebrow">Secret mode unlocked</p>
-            <span id="pu-streak-badge" class="pu-badge tabular">Strong streak</span>
+        <div class="pu-hero">
+          <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>
+          <div>
+            <h2 class="pu-title">Plus Ultra</h2>
+            <p id="pu-streak-text" class="tabular"></p>
           </div>
-          <h2 class="pu-title">Go Beyond — Plus Ultra</h2>
-          <p class="pu-subtitle">Stack an extra rep, lock in your finishers, and chase a new peak.</p>
         </div>
 
         <div class="card stack-sm">
           <div class="row-between">
-            <h3>Extra Credit Finishers</h3>
-            <span class="muted">No timer · 3 quick wins</span>
-          </div>
-          <div id="pu-finishers-list" class="pu-list"></div>
-        </div>
-
-        <div class="card stack-sm">
-          <div class="row-between">
-            <h3>Peak Power</h3>
-            <span class="muted">Best est. 1RM</span>
+            <h3>Next peak</h3>
+            <span class="muted">Beat your best</span>
           </div>
           <div id="pu-peaks-list" class="pu-peaks-list"></div>
         </div>
+
+        <div class="card stack-sm">
+          <h3>Finishers</h3>
+          <div id="pu-finishers-list" class="pu-list"></div>
+        </div>
+
+        <button id="pu-workout-btn" type="button" data-goto-tab="workout" class="btn btn-ghost full" hidden>Go to workout</button>
       </section>
     </main>
 
@@ -369,6 +388,18 @@
       </div>
       <form method="dialog"><button id="signin-close" type="submit" class="btn btn-ghost full">Cancel</button></form>
     </div>
+  </dialog>
+
+  <!-- Plus Ultra unlock -->
+  <dialog id="unlock-dialog" class="unlock-dialog" aria-labelledby="unlock-title">
+    <form method="dialog" class="unlock-body">
+      <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>
+      <p class="unlock-count">4 Strong days</p>
+      <h1 id="unlock-title">Go beyond. <strong>Plus Ultra</strong></h1>
+      <p>You showed up strong four times. This is where you push past your best.</p>
+      <button type="submit" value="enter" autofocus class="btn unlock-enter full">Enter</button>
+      <p class="unlock-hint">Open on days you feel Strong</p>
+    </form>
   </dialog>
 
   <!-- Finish Summary -->

@@ -8,7 +8,9 @@ import {
   onSnapshot,
   query,
   where,
-  orderBy
+  orderBy,
+  terminate,
+  clearIndexedDbPersistence
 } from 'firebase/firestore';
 import { deleteUser } from 'firebase/auth';
 import {
@@ -21,7 +23,7 @@ import {
   onAuthStateChanged,
   normalizeLocalhostRedirect
 } from './firebase.js';
-import { EXERCISES, EX_MAP, MUSCLES, BUILT_IN_ROUTINES } from './data.js';
+import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES } from './data.js';
 
 normalizeLocalhostRedirect();
 
@@ -112,6 +114,17 @@ const fmtShortDate = (iso) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
+const fmtDay = (key) => {
+  const d = new Date(`${key}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? String(key) : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+};
+const addDays = (key, n) => {
+  const d = new Date(`${key}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+};
+const BOLT = '<svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>';
+
 const confirmTimers = new WeakMap();
 function confirmTap(btn) {
   if (!btn) return false;
@@ -147,11 +160,18 @@ function sanitizeActiveSession(raw) {
     .filter((ex) => ex && typeof ex.id === 'string' && ex.id.trim())
     .map((ex) => {
       const sets = Array.isArray(ex.sets)
-        ? ex.sets.map((s) => ({
-            w: clampNum(s?.w, 0, 5000, 0),
-            r: Math.round(clampNum(s?.r, 0, 500, 0)),
-            done: Boolean(s?.done)
-          }))
+        ? ex.sets.map((s) => {
+            const set = {
+              w: clampNum(s?.w, 0, 5000, 0),
+              r: Math.round(clampNum(s?.r, 0, 500, 0)),
+              done: Boolean(s?.done)
+            };
+            // Used by the Plus Ultra finishers: planned reps, and the added drop set
+            const plan = Math.round(clampNum(s?.plan, 0, 500, 0));
+            if (plan > 0) set.plan = plan;
+            if (s?.drop === true) set.drop = true;
+            return set;
+          })
         : [];
       return { id: ex.id.trim(), sets: sets.length ? sets : [{ w: 0, r: 8, done: false }] };
     });
@@ -192,12 +212,6 @@ const PU_DONE_KEY = 'kinetik.puDone.v1';
 const VALID_FEELS = ['easy', 'normal', 'push'];
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const PU_FINISHERS = [
-  { id: 'one-more-rep', title: 'One More Rep', desc: 'Add 1–2 extra clean reps on your final set of every lift.' },
-  { id: 'drop-set', title: 'Drop Set Finisher', desc: 'Drop 25% weight on your last exercise and rep out with strict form.' },
-  { id: 'bonus-100', title: '100 Bonus Reps', desc: 'Hit 100 extra bodyweight reps (push-ups, squats, or lunges) anytime today.' }
-];
-
 const FEEL_FEEDBACK = {
   easy: 'Showing up counts. Keep it light (-10%), hit clean reps, and leave with energy.',
   normal: 'Solid day. Aim for 1 extra clean rep on your last set today.'
@@ -231,20 +245,46 @@ function saveCheckIns(map) {
   }
 }
 
-function getStrongStreak(checkIns = loadCheckIns()) {
-  if (!checkIns || typeof checkIns !== 'object' || Array.isArray(checkIns)) return 0;
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  const todayKey = dayKey(d);
-  if (!(todayKey in checkIns)) {
-    d.setDate(d.getDate() - 1);
+// A Strong streak grows with every Strong check-in. Days without a check-in are rest days: they keep the
+// streak while they fit the weekly goal (goal 4 = 3 rest days in any 7). A Good or Tired check-in ends it.
+const UNLOCK_DAYS = 4;
+function getStreak(checkIns = loadCheckIns()) {
+  const today = dayKey();
+  const allowance = Math.max(0, 7 - state.weeklyGoal);
+  const days = Object.keys(checkIns).filter((k) => k <= today).sort();
+  let count = 0;
+  let marks = {}; // day -> 'strong' | 'rest', for the current streak only
+  const restsBefore = (key) => {
+    let n = 0;
+    for (let i = 1; i <= 6; i++) if (marks[addDays(key, -i)] === 'rest') n++;
+    return n;
+  };
+  for (let key = days[0]; key && key <= today; key = addDays(key, 1)) {
+    const feel = checkIns[key];
+    if (feel === 'push') {
+      count++;
+      marks[key] = 'strong';
+    } else if (feel) {
+      count = 0;
+      marks = {};
+    } else if (count && key !== today) {
+      if (restsBefore(key) < allowance) {
+        marks[key] = 'rest';
+      } else {
+        count = 0;
+        marks = {};
+      }
+    }
   }
-  let streak = 0;
-  while (checkIns[dayKey(d)] === 'push') {
-    streak++;
-    d.setDate(d.getDate() - 1);
-  }
-  return streak;
+  const nextOpenDay = checkIns[today] ? addDays(today, 1) : today;
+  return {
+    count,
+    marks,
+    allowance,
+    restsLeft: Math.max(0, allowance - restsBefore(nextOpenDay)),
+    alive: count >= UNLOCK_DAYS,
+    open: count >= UNLOCK_DAYS && checkIns[today] === 'push'
+  };
 }
 
 function loadPuDone() {
@@ -273,13 +313,22 @@ function savePuDone(map) {
   }
 }
 
+// Remember which finishers were done today, after their workout is saved
+function rememberFinishers(ids) {
+  if (!ids.length) return;
+  const map = loadPuDone();
+  const today = dayKey();
+  map[today] = [...new Set([...(map[today] || []), ...ids])];
+  savePuDone(map);
+}
+
 // State
 const state = {
   user: null,
   unit: 'lb',
   weeklyGoal: 4,
   equip: 'gym',
-  feel: 'normal', // easy | normal | push
+  feel: normalizeFeel(loadCheckIns()[dayKey()]), // easy | normal | push
   planCategory: 'All',
   recIndex: 0,
   customRoutines: [],
@@ -354,14 +403,14 @@ function settlesInTime(promise, waitMs) {
   });
 }
 
-// Save a quick log entry. Without a connection it stays queued while the app is open.
+// Save a quick log entry. Without a connection it is kept on the phone and syncs later.
 async function addEntry(col, data, savedMsg) {
   const save = addDoc(collection(db, col), data);
   if (await settlesInTime(save, LOG_WAIT_MS)) {
     showToast(savedMsg);
     return;
   }
-  showToast('No connection. Keep Kinetik open to save');
+  showToast('Saved on this phone. Will sync later');
   save.then(() => showToast(savedMsg), (err) => reportWriteError(err, OperationType.CREATE, col));
 }
 
@@ -370,13 +419,31 @@ document.getElementById('theme-toggle').addEventListener('click', () => {
   const root = document.documentElement;
   const isDark = root.getAttribute('data-theme') === 'dark' ||
     (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  const next = isDark ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  try { localStorage.setItem('kinetik.theme.v1', next); } catch {}
 });
 
 // Auth & Firestore sync
 function clearListeners() {
   unsubs.forEach((u) => u?.());
   unsubs = [];
+}
+
+// A Finish tapped without signal can sync after the app was closed. Clear its draft once the server has it.
+const finishedThisVisit = new Set();
+function clearSyncedDraft(docs) {
+  const session = state.activeSession;
+  if (!session?.docId || finishedThisVisit.has(session.docId)) return;
+  const saved = docs.find((d) => d.id === session.docId);
+  if (!saved || saved.metadata.hasPendingWrites || saved.metadata.fromCache) return;
+  const flat = (list) => JSON.stringify((list || []).map((e) => [e.id, e.sets.map((s) => [s.w, s.r])]));
+  if (flat(saved.data().exercises) !== flat(completedExercises(session))) return;
+  state.activeSession = null;
+  saveActiveSession();
+  renderToday();
+  renderWorkout();
+  showToast('Workout saved');
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -396,9 +463,15 @@ onAuthStateChanged(auth, (user) => {
   authBtn.textContent = 'Sign out';
 
   const qWorkouts = query(collection(db, 'workouts'), where('ownerId', '==', user.uid), orderBy('date', 'desc'));
-  unsubs.push(onSnapshot(qWorkouts, (snap) => {
-    state.workouts = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
-    renderAll();
+  let loaded = false;
+  unsubs.push(onSnapshot(qWorkouts, { includeMetadataChanges: true }, (snap) => {
+    // Skip redrawing when only the sync status changed
+    if (!loaded || snap.docChanges().length) {
+      loaded = true;
+      state.workouts = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
+      renderAll();
+    }
+    clearSyncedDraft(snap.docs);
   }, (err) => {
     if (String(err?.message || '').includes('index')) {
       const qSimple = query(collection(db, 'workouts'), where('ownerId', '==', user.uid));
@@ -458,7 +531,7 @@ async function persistSettings() {
   if (!auth.currentUser) return false;
   const uid = auth.currentUser.uid;
   try {
-    await setDoc(doc(db, 'userSettings', uid), {
+    await settlesInTime(setDoc(doc(db, 'userSettings', uid), {
       ownerId: uid,
       unit: state.unit,
       weeklyGoal: Number(state.weeklyGoal),
@@ -468,7 +541,7 @@ async function persistSettings() {
       carbsTarget: Math.round(clampNum(state.carbsTarget, 0, 1500, 220)),
       fatTarget: Math.round(clampNum(state.fatTarget, 10, 400, 70)),
       updatedAt: new Date().toISOString()
-    }, { merge: true });
+    }, { merge: true }), LOG_WAIT_MS);
     return true;
   } catch (err) {
     reportWriteError(err, OperationType.WRITE, `userSettings/${uid}`);
@@ -599,7 +672,10 @@ function renderToday() {
     normal: 'Match last session reps.',
     push: state.unit === 'kg' ? 'Add 1–2.5 kg or 1 rep.' : 'Add 2.5–5 lb or 1 rep.'
   };
-  document.getElementById('feel-note').textContent = feelNotes[state.feel];
+  const { count } = getStreak();
+  document.getElementById('feel-note').textContent = state.feel !== 'push' && count > 0
+    ? `${feelNotes[state.feel]} Checking in ends your Strong streak.`
+    : feelNotes[state.feel];
   document.querySelectorAll('[data-feel]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.feel === state.feel));
   });
@@ -649,49 +725,87 @@ document.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('clic
 }));
 
 function updateCheckInUI(checkIns = loadCheckIns()) {
-  const streak = getStrongStreak(checkIns);
+  const streak = getStreak(checkIns);
+  const checkedIn = checkIns[dayKey()];
   const submitBtn = document.getElementById('feel-submit-btn');
-  if (submitBtn) submitBtn.textContent = checkIns[dayKey()] ? 'Update check-in' : 'Check in';
+  submitBtn.textContent = checkedIn ? 'Update check-in' : 'Check in';
+  submitBtn.hidden = checkedIn === state.feel;
 
-  const streakEl = document.getElementById('strong-streak-text');
-  if (streakEl) {
-    if (streak === 0) streakEl.textContent = '4 Strong days in a row unlocks a secret';
-    else if (streak < 4) streakEl.textContent = `Strong streak: ${streak}/4`;
-    else streakEl.textContent = `Strong streak: ${streak} days`;
-  }
+  // Before the unlock, only hint at a secret
+  const chip = document.getElementById('strong-streak-text');
+  if (streak.alive) chip.textContent = '';
+  else chip.textContent = streak.count ? `Strong streak: ${streak.count}/${UNLOCK_DAYS}` : `${UNLOCK_DAYS} Strong days unlock a secret`;
 
-  const puTab = document.getElementById('tab-plusultra');
-  if (puTab) puTab.hidden = streak < 4;
+  document.getElementById('streak-card').hidden = !streak.alive;
+  document.querySelector('.brand-mark').classList.toggle('gold', streak.alive);
+  document.getElementById('panel-today').classList.toggle('streak-alive', streak.alive);
+  document.getElementById('tab-plusultra').hidden = !streak.open;
+  document.getElementById('enter-ultra-btn').hidden = !(streak.open && state.feel === 'push');
+  if (streak.alive) renderStreakCard(streak);
 }
 
-document.getElementById('feel-submit-btn')?.addEventListener('click', () => {
+function renderStreakCard(streak) {
+  document.getElementById('streak-card-count').textContent = `${streak.count} Strong days`;
+  const today = dayKey();
+  const names = { strong: 'Strong', rest: 'Rest day', today: 'Today, not checked in', off: 'Before this streak' };
+  document.getElementById('streak-strip').innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const key = addDays(today, i - 6);
+    const mark = streak.marks[key] || (key === today ? 'today' : 'off');
+    const d = new Date(`${key}T12:00:00`);
+    const full = d.toLocaleDateString(undefined, { weekday: 'long' });
+    return `<div role="listitem" aria-label="${esc(full)}: ${names[mark]}">
+      <span class="streak-dot ${mark}" aria-hidden="true">${mark === 'strong' ? BOLT : ''}</span>
+      <span class="muted" aria-hidden="true">${'SMTWTFS'[d.getDay()]}</span>
+    </div>`;
+  }).join('');
+  const rest = streak.allowance === 0
+    ? 'Your goal leaves no rest days, so check in Strong every day.'
+    : streak.restsLeft > 0
+      ? `Rest days keep your streak: ${streak.restsLeft} of ${streak.allowance} left this week.`
+      : 'No rest days left right now. Your next day needs to be Strong.';
+  document.getElementById('streak-note').textContent = streak.open ? rest : `${rest} Check in Strong to open Plus Ultra.`;
+}
+
+document.getElementById('feel-submit-btn').addEventListener('click', () => {
   const checkIns = loadCheckIns();
-  const wasUnlocked = getStrongStreak(checkIns) >= 4;
+  const before = getStreak(checkIns);
   const feel = normalizeFeel(state.feel);
   state.feel = feel;
   checkIns[dayKey()] = feel;
   saveCheckIns(checkIns);
 
-  const streak = getStrongStreak(checkIns);
+  const streak = getStreak(checkIns);
   const feedbackEl = document.getElementById('feel-feedback');
-  if (feedbackEl) {
-    feedbackEl.hidden = false;
-    if (feel === 'push') {
-      feedbackEl.textContent = streak >= 4
-        ? 'Go beyond! PLUS ULTRA tab unlocked.'
-        : `Locked in! Push for extra weight or reps today — strong streak ${streak}/4 toward a secret.`;
-    } else {
-      feedbackEl.textContent = FEEL_FEEDBACK[feel];
-    }
+  if (feel !== 'push') {
+    feedbackEl.textContent = before.count > 0 ? `Strong streak ended at ${before.count}. ${FEEL_FEEDBACK[feel]}` : FEEL_FEEDBACK[feel];
+  } else if (streak.alive) {
+    feedbackEl.textContent = 'Go beyond! Plus Ultra is open today.';
+  } else {
+    feedbackEl.textContent = `Locked in! Push for extra weight or reps today. Strong streak ${streak.count}/${UNLOCK_DAYS}, and rest days won't break it.`;
   }
 
-  updateCheckInUI(checkIns);
-  if (!wasUnlocked && streak >= 4) {
-    renderPlusUltra();
-    showToast('PLUS ULTRA unlocked! Check the secret tab.');
-  } else if (streak >= 4) {
-    renderPlusUltra();
-  }
+  renderToday();
+  if (!before.alive && streak.alive) document.getElementById('unlock-dialog').showModal();
+});
+document.getElementById('unlock-dialog').addEventListener('close', (e) => {
+  const entered = e.target.returnValue === 'enter';
+  e.target.returnValue = '';
+  if (!entered) return;
+  switchTab('plusultra');
+  window.scrollTo(0, 0);
+  document.getElementById('tab-plusultra').focus({ preventScroll: true });
+});
+
+// Start fresh when the app is reopened on a new day
+let shownDay = dayKey();
+document.addEventListener('visibilitychange', () => {
+  const today = dayKey();
+  if (document.hidden || today === shownDay) return;
+  if (state.selectedDay === shownDay) state.selectedDay = today;
+  shownDay = today;
+  state.feel = normalizeFeel(loadCheckIns()[today]);
+  document.getElementById('feel-feedback').textContent = '';
+  renderAll();
 });
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
   state.weeklyGoal = clampNum(e.target.value, 1, 7, 4);
@@ -734,7 +848,7 @@ function startSession(routine) {
       const count = state.feel === 'easy' ? Math.max(1, baseCount - 1) : baseCount;
       return {
         id: item.id,
-        sets: Array.from({ length: count }, () => ({ w: t.w, r: t.r, done: false }))
+        sets: Array.from({ length: count }, () => ({ w: t.w, r: t.r, plan: t.r, done: false }))
       };
     })
   };
@@ -893,6 +1007,18 @@ document.getElementById('discard-session-btn').addEventListener('click', (ev) =>
   showToast('Workout discarded');
 });
 
+// The checked-off sets, as they are saved
+function completedExercises(session) {
+  return session.exercises
+    .map((e) => ({
+      id: e.id,
+      sets: e.sets
+        .filter((s) => s.done && clampNum(s.r, 0, 500, 0) > 0)
+        .map(({ w, r }) => ({ w: clampNum(w, 0, 5000, 0), r: Math.round(clampNum(r, 1, 500, 1)) }))
+    }))
+    .filter((e) => e.sets.length > 0);
+}
+
 function finishFailed(err) {
   // A rejected save was never stored, so the next try starts with a new ID
   if (state.activeSession && err?.code === 'permission-denied') {
@@ -903,16 +1029,10 @@ function finishFailed(err) {
   reportWriteError(err, OperationType.CREATE, 'workouts');
 }
 
-document.getElementById('finish-session-btn').addEventListener('click', async (ev) => {
+const finishBtns = [document.getElementById('finish-session-btn'), document.getElementById('finish-session-btn-end')];
+async function finishSession() {
   if (!state.activeSession) return;
-  const completedEx = state.activeSession.exercises
-    .map((e) => ({
-      id: e.id,
-      sets: e.sets
-        .filter((s) => s.done && clampNum(s.r, 0, 500, 0) > 0)
-        .map(({ w, r }) => ({ w: clampNum(w, 0, 5000, 0), r: Math.round(clampNum(r, 1, 500, 1)) }))
-    }))
-    .filter((e) => e.sets.length > 0);
+  const completedEx = completedExercises(state.activeSession);
   if (!completedEx.length) { showToast('Check off at least one set'); return; }
 
   const newPrs = [];
@@ -925,14 +1045,15 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
   }
 
   const name = state.activeSession.name || 'Workout';
-  const btn = ev.currentTarget;
-  btn.disabled = true;
+  const finishers = sessionFinishers(state.activeSession);
+  finishBtns.forEach((b) => { b.disabled = true; });
   try {
     const user = await requireAuthUser();
     const session = state.activeSession;
     if (!session) return;
     session.docId ||= doc(collection(db, 'workouts')).id;
     session.finishedAt ||= new Date().toISOString();
+    finishedThisVisit.add(session.docId);
     saveActiveSession();
     const sent = JSON.stringify(session);
     const unchanged = () => state.activeSession === session && JSON.stringify(session) === sent;
@@ -945,6 +1066,7 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
       type: 'strength',
       exercises: completedEx
     });
+    save.then(() => rememberFinishers(finishers), () => {});
     if (!(await settlesInTime(save, FINISH_WAIT_MS))) {
       showToast('No connection. Workout kept on this phone');
       save.then(() => {
@@ -977,9 +1099,10 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
   } catch (err) {
     finishFailed(err);
   } finally {
-    btn.disabled = false;
+    finishBtns.forEach((b) => { b.disabled = false; });
   }
-});
+}
+finishBtns.forEach((b) => b.addEventListener('click', finishSession));
 
 // Exercise Picker
 const pickerDlg = document.getElementById('exercise-picker-dialog');
@@ -1011,7 +1134,7 @@ document.getElementById('picker-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pick-ex]');
   if (!b || !state.activeSession) return;
   const t = getTarget(b.dataset.pickEx, 8);
-  state.activeSession.exercises.push({ id: b.dataset.pickEx, sets: [{ w: t.w, r: t.r, done: false }, { w: t.w, r: t.r, done: false }, { w: t.w, r: t.r, done: false }] });
+  state.activeSession.exercises.push({ id: b.dataset.pickEx, sets: Array.from({ length: 3 }, () => ({ w: t.w, r: t.r, plan: t.r, done: false })) });
   saveActiveSession();
   pickerDlg.close();
   renderWorkout();
@@ -1261,7 +1384,7 @@ function renderFood() {
       </div>
       <button type="button" data-del-meal="${esc(m.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
     </div>`;
-  }).join('') : `<div><span class="muted">Nothing logged for ${esc(state.selectedDay)}.</span></div>`;
+  }).join('') : `<div><span class="muted">Nothing logged for ${esc(fmtDay(state.selectedDay))}.</span></div>`;
 
   const todayLocal = dayKey();
   const days = [...new Set(state.nutritionLogs.map((m) => m.day))].filter((d) => d && d !== todayLocal).sort().reverse().slice(0, 7);
@@ -1269,7 +1392,7 @@ function renderFood() {
     const dm = state.nutritionLogs.filter((m) => m.day === d);
     const dCal = Math.round(dm.reduce((s, m) => s + clampNum(m.calories, 0, 15000, 0), 0));
     const dPro = Math.round(dm.reduce((s, m) => s + clampNum(m.protein, 0, 1000, 0), 0));
-    return `<button type="button" class="history-row-btn" data-jump-day="${esc(d)}"><strong>${esc(d)}</strong><span class="muted tabular">${dCal.toLocaleString()} cal · ${dPro}g protein</span></button>`;
+    return `<button type="button" class="history-row-btn" data-jump-day="${esc(d)}"><strong>${esc(fmtDay(d))}</strong><span class="muted tabular">${dCal.toLocaleString()} cal · ${dPro}g protein</span></button>`;
   }).join('') : `<div><span class="muted">No past days yet.</span></div>`;
 }
 
@@ -1391,7 +1514,7 @@ function renderProgress() {
   document.getElementById('stat-cardio-count').textContent = String(cardioCount);
 
   const sel = document.getElementById('chart-exercise-select');
-  const ids = Array.from(new Set(sHist.flatMap((h) => (h.exercises || []).map((e) => e.id))));
+  const ids = Array.from(new Set(sHist.flatMap((h) => (h.exercises || []).map((e) => e.id)))).filter((id) => id !== BONUS_REPS.id);
   const prev = sel.value;
   sel.innerHTML = ids.length ? ids.map((id) => `<option value="${esc(id)}">${esc(EX_MAP[id]?.name || id)}</option>`).join('') : `<option value="">No lifts yet</option>`;
   if (ids.includes(prev)) sel.value = prev;
@@ -1399,10 +1522,26 @@ function renderProgress() {
 
   document.getElementById('history-list').innerHTML = state.workouts.length ? state.workouts.slice(0, 15).map((h) => {
     const d = fmtShortDate(h.date);
-    const summary = h.type === 'strength' ? `${(h.exercises || []).length} exercises` : 'Cardio';
-    return `<div><div><strong>${esc(h.name)}</strong><div class="muted">${summary}</div></div><span class="muted tabular">${esc(d)}</span></div>`;
+    const n = (h.exercises || []).length;
+    const summary = h.type === 'strength' ? `${n} ${n === 1 ? 'exercise' : 'exercises'}` : 'Cardio';
+    return `<div>
+      <div><strong>${esc(h.name)}</strong><div class="muted tabular">${esc(d)} · ${summary}</div></div>
+      <button type="button" data-del-workout="${esc(h.docId)}" aria-label="Remove ${esc(h.name)}, ${esc(d)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
+    </div>`;
   }).join('') : `<div><span class="muted">No workouts logged yet.</span></div>`;
 }
+
+document.getElementById('history-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-del-workout]');
+  if (!b || !confirmTap(b)) return;
+  const id = b.dataset.delWorkout;
+  try {
+    await settlesInTime(deleteDoc(doc(db, 'workouts', id)), LOG_WAIT_MS);
+    showToast('Workout removed');
+  } catch (err) {
+    reportWriteError(err, OperationType.DELETE, `workouts/${id}`);
+  }
+});
 
 function drawE1RMChart(exId) {
   const wrap = document.getElementById('e1rm-chart-wrap');
@@ -1416,13 +1555,15 @@ function drawE1RMChart(exId) {
     if (best > 0) pts.push({ date: fmtShortDate(h.date), val: fmtWeight(best) });
   }
   if (!pts.length) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">No sets yet for this lift.</p>`; return; }
-  const w = 420, h = 170, padL = 38, padR = 18, padT = 22, padB = 26;
+  // Draw at the real width so the newest lift always fits and labels stay readable
+  const w = Math.max(240, wrap.clientWidth || 340), h = 170, padL = 38, padR = 24, padT = 22, padB = 26;
   const minV = Math.min(...pts.map((p) => p.val)) * 0.94, maxV = Math.max(...pts.map((p) => p.val)) * 1.04;
   const span = Math.max(10, maxV - minV);
   const xStep = pts.length > 1 ? (w - padL - padR) / (pts.length - 1) : 0;
   const coords = pts.map((p, i) => ({ x: pts.length > 1 ? padL + i * xStep : w / 2, y: padT + (1 - (p.val - minV) / span) * (h - padT - padB), ...p }));
   const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const stride = coords.length > 6 ? 2 : 1;
+  // Label every nth point, counting back from the newest
+  const labeled = (i, room) => (coords.length - 1 - i) % Math.max(1, Math.ceil(room / (xStep || room))) === 0;
   wrap.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
       <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3 3" />
@@ -1430,10 +1571,13 @@ function drawE1RMChart(exId) {
       <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(maxV)}</text>
       <text x="${padL - 6}" y="${h - padB + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(minV)}</text>
       ${coords.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" /><text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>${i % stride === 0 || i === coords.length - 1 ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
+      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" />${labeled(i, 34) ? `<text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>` : ''}${labeled(i, 48) ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
     </svg>`;
 }
 document.getElementById('chart-exercise-select').addEventListener('change', (e) => drawE1RMChart(e.target.value));
+window.addEventListener('resize', () => {
+  if (!document.getElementById('panel-progress').hidden) drawE1RMChart(document.getElementById('chart-exercise-select').value);
+});
 
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   if (!state.workouts.length) { showToast('No workouts to export'); return; }
@@ -1477,82 +1621,183 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     renderAll();
     switchTab('today');
     showToast('Account deleted');
+    // Also erase the copy kept on this phone, then restart with an empty one
+    clearListeners();
+    await terminate(db).then(() => clearIndexedDbPersistence(db)).catch(() => {});
+    setTimeout(() => location.reload(), 1200);
   } catch (err) {
     showToast(err?.code === 'auth/requires-recent-login' ? 'Sign out and back in to delete' : 'Could not delete account');
   }
 });
 
 // ============== PLUS ULTRA ==============
-function renderPlusUltra() {
-  const streak = getStrongStreak();
-  const badge = document.getElementById('pu-streak-badge');
-  if (badge) badge.textContent = `${streak}-day Strong streak`;
+const BONUS_GOAL = 100;
+const allSets = (session) => (session?.exercises || []).flatMap((e) => e.sets.map((s) => ({ ...s, id: e.id })));
+const sumReps = (exercises) => (exercises || [])
+  .filter((e) => e.id === BONUS_REPS.id)
+  .reduce((sum, e) => sum + (e.sets || []).reduce((n, s) => n + (Number(s.r) || 0), 0), 0);
 
-  const finishersWrap = document.getElementById('pu-finishers-list');
-  if (finishersWrap) {
-    const doneMap = loadPuDone();
-    const todayDone = new Set(doneMap[dayKey()] || []);
-    finishersWrap.innerHTML = PU_FINISHERS.map((f) => {
-      const done = todayDone.has(f.id);
-      return `
-        <div class="pu-finisher-row${done ? ' done' : ''}">
-          <div class="pu-finisher-info">
-            <div class="pu-finisher-title">${esc(f.title)}</div>
-            <div class="pu-finisher-detail">${esc(f.desc)}</div>
-          </div>
-          <button type="button" data-pu-finisher="${esc(f.id)}" aria-pressed="${done}" aria-label="Mark ${esc(f.title)} complete" class="pu-check-btn">✓</button>
-        </div>
-      `;
-    }).join('');
-  }
-
-  const peaksWrap = document.getElementById('pu-peaks-list');
-  if (peaksWrap) {
-    const ids = Array.from(new Set(
-      state.workouts
-        .filter((h) => h.type === 'strength')
-        .flatMap((h) => (h.exercises || []).map((e) => e.id))
-    ));
-    const peaks = ids
-      .map((id) => ({ id, name: EX_MAP[id]?.name || id, best: getBestE1RM(id) }))
-      .filter((p) => p.best > 0)
-      .sort((a, b) => b.best - a.best)
-      .slice(0, 4);
-
-    peaksWrap.innerHTML = peaks.length
-      ? peaks.map((p) => `<div class="pu-peak-row"><strong>${esc(p.name)}</strong><span class="pu-peak-val">${fmtWeight(p.best)} ${state.unit} est. 1RM</span></div>`).join('')
-      : `<div class="pu-empty">Log strength sets to track your peak lifts here.</div>`;
-  }
+// Finishers proven by the sets in a workout
+function sessionFinishers(session) {
+  const done = allSets(session).filter((s) => s.done);
+  return [
+    done.some((s) => s.plan && s.r > s.plan) && 'one-more-rep',
+    done.some((s) => s.drop) && 'drop-set'
+  ].filter(Boolean);
 }
 
-document.getElementById('pu-finishers-list')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-pu-finisher]');
-  if (!btn) return;
-  const id = btn.dataset.puFinisher;
-  if (!PU_FINISHERS.some((f) => f.id === id)) return;
-  const today = dayKey();
-  const doneMap = loadPuDone();
-  const set = new Set(doneMap[today] || []);
-  if (set.has(id)) set.delete(id);
-  else set.add(id);
-  doneMap[today] = Array.from(set);
-  savePuDone(doneMap);
+function bonusRepsToday() {
+  const saved = state.workouts
+    .filter((h) => dayKey(h.date) === dayKey() && h.docId !== state.activeSession?.docId)
+    .reduce((sum, h) => sum + sumReps(h.exercises), 0);
+  return saved + sumReps(completedExercises(state.activeSession || { exercises: [] }));
+}
+
+// The smallest step up from your best set
+function getNextPeak(exId) {
+  let best = null;
+  for (const h of state.workouts) {
+    if (h.type !== 'strength' || (h.docId && h.docId === state.activeSession?.docId)) continue;
+    for (const s of (h.exercises || []).find((e) => e.id === exId)?.sets || []) {
+      const est = epley(s.w, s.r);
+      if (est > (best?.est || 0)) best = { w: Number(s.w), r: Number(s.r), est };
+    }
+  }
+  if (!best) return null;
+  const inc = EX_MAP[exId]?.inc || 5;
+  const w = state.unit === 'kg' ? toBaseLb(fmtWeight(best.w) + (inc >= 5 ? 2.5 : 1)) : best.w + inc;
+  return { id: exId, best, w, r: best.r };
+}
+
+// Three quarters of the last weighted set you checked off
+function getDropSet() {
+  const last = allSets(state.activeSession).filter((s) => s.done && s.w > 0 && !s.drop).pop();
+  if (!last) return null;
+  const shown = fmtWeight(last.w);
+  const step = state.unit === 'kg' ? 2.5 : 5;
+  const drop = Math.max(step, roundToInc(shown * 0.75, step));
+  return drop < shown ? { id: last.id, from: last.w, w: toBaseLb(drop), r: last.r } : null;
+}
+
+// Add a set to the workout in progress, starting one if needed
+function addUltraSet(exId, set) {
+  state.activeSession ||= { name: 'Plus Ultra', exercises: [] };
+  const entry = state.activeSession.exercises.find((e) => e.id === exId);
+  if (entry) entry.sets.push(set);
+  else state.activeSession.exercises.push({ id: exId, sets: [set] });
+  saveActiveSession();
   renderPlusUltra();
+  document.getElementById('live-dot').hidden = false;
+}
+
+const puStatus = (done, label) => `<span class="pu-status${done ? ' done' : ''}" role="img" aria-label="${label}: ${done ? 'done' : 'not done yet'}">${done ? '✓' : ''}</span>`;
+
+function renderPlusUltra() {
+  document.getElementById('pu-streak-text').textContent = `${getStreak().count} Strong days and counting`;
+  document.getElementById('pu-workout-btn').hidden = !state.activeSession;
+
+  const ids = [...new Set(state.workouts
+    .filter((h) => h.type === 'strength')
+    .flatMap((h) => (h.exercises || []).map((e) => e.id)))];
+  const peaks = ids.map(getNextPeak).filter(Boolean).sort((a, b) => b.best.est - a.best.est).slice(0, 4);
+  const sets = allSets(state.activeSession);
+  document.getElementById('pu-peaks-list').innerHTML = peaks.length ? peaks.map((p) => {
+    const name = esc(EX_MAP[p.id]?.name || p.id);
+    const beaten = sets.some((s) => s.id === p.id && s.done && epley(s.w, s.r) > p.best.est);
+    const added = sets.some((s) => s.id === p.id && !s.done && s.w === p.w && s.r === p.r);
+    const action = beaten
+      ? puStatus(true, `New best on ${name}`)
+      : `<button type="button" data-pu-peak="${esc(p.id)}" aria-label="Add ${name} to workout" class="pu-add-btn"${added ? ' disabled' : ''}>${added ? 'Added' : 'Add'}</button>`;
+    return `<div class="pu-row">
+      <div class="pu-info"><strong>${name}</strong><span class="muted tabular">Best ${fmtWeight(p.best.w)} × ${p.best.r}</span></div>
+      <strong class="pu-value tabular">${fmtWeight(p.w)} ${state.unit} × ${p.r}</strong>
+      ${action}
+    </div>`;
+  }).join('') : `<div class="pu-empty">Finish a workout with weights and your next peak shows up here.</div>`;
+
+  const doneToday = new Set([...(loadPuDone()[dayKey()] || []), ...sessionFinishers(state.activeSession)]);
+  const bonus = bonusRepsToday();
+  const canUndo = sumReps(state.activeSession?.exercises) > 0;
+  const drop = getDropSet();
+  const dropAdded = sets.some((s) => s.drop);
+  const dropDone = doneToday.has('drop-set');
+  const extraRep = doneToday.has('one-more-rep');
+  document.getElementById('pu-finishers-list').innerHTML = `
+    <div class="pu-finisher${bonus >= BONUS_GOAL ? ' done' : ''}">
+      <div class="pu-row">
+        <div class="pu-info"><strong>100 Bonus Reps</strong><span class="muted">Push-ups, squats or lunges</span></div>
+        <strong class="pu-value pu-count tabular">${bonus}<span class="muted"> / ${BONUS_GOAL}</span></strong>
+      </div>
+      <div class="bar-track" aria-hidden="true"><div class="bar-fill gold" style="width:${Math.min(100, bonus)}%"></div></div>
+      <div class="pu-bonus-btns">
+        <button type="button" data-pu-bonus="10" aria-label="Add 10 bonus reps" class="btn btn-gold">+10</button>
+        <button type="button" data-pu-bonus="25" aria-label="Add 25 bonus reps" class="btn btn-gold">+25</button>
+        <button type="button" data-pu-undo aria-label="Undo last bonus reps" class="btn btn-ghost"${canUndo ? '' : ' disabled'}>Undo</button>
+      </div>
+    </div>
+    <div class="pu-finisher pu-row${dropDone ? ' done' : ''}">
+      <div class="pu-info"><strong>Drop Set</strong><span class="muted">${dropDone
+        ? 'Done today'
+        : dropAdded
+          ? 'Added. Check it off in your workout'
+          : drop ? `${esc(EX_MAP[drop.id]?.name || drop.id)}: last set ${fmtWeight(drop.from)} ${state.unit}` : 'Check off a weighted set first'}</span></div>
+      ${!dropDone && !dropAdded && drop ? `<strong class="pu-value tabular">${fmtWeight(drop.w)} ${state.unit}</strong><button type="button" data-pu-drop aria-label="Add drop set to workout" class="pu-add-btn">Add</button>` : puStatus(dropDone, 'Drop Set')}
+    </div>
+    <div class="pu-finisher pu-row${extraRep ? ' done' : ''}">
+      <div class="pu-info"><strong>One More Rep</strong><span class="muted">${extraRep ? 'You beat your planned reps' : 'Beat your planned reps on any set'}</span></div>
+      ${puStatus(extraRep, 'One More Rep')}
+    </div>`;
+}
+
+document.getElementById('panel-plusultra').addEventListener('click', (e) => {
+  const peakBtn = e.target.closest('[data-pu-peak]');
+  if (peakBtn) {
+    const p = getNextPeak(peakBtn.dataset.puPeak);
+    if (!p) return;
+    addUltraSet(p.id, { w: p.w, r: p.r, plan: p.r, done: false });
+    showToast('Added to your workout');
+    return;
+  }
+  if (e.target.closest('[data-pu-drop]')) {
+    const drop = getDropSet();
+    if (!drop) return;
+    addUltraSet(drop.id, { w: drop.w, r: drop.r, drop: true, done: false });
+    showToast('Drop set added to your workout');
+    return;
+  }
+  const bonusBtn = e.target.closest('[data-pu-bonus]');
+  if (bonusBtn) {
+    const reps = Number(bonusBtn.dataset.puBonus);
+    const before = bonusRepsToday();
+    addUltraSet(BONUS_REPS.id, { w: 0, r: reps, done: true });
+    if (before < BONUS_GOAL && before + reps >= BONUS_GOAL) showToast('100 Bonus Reps done!');
+    document.querySelector(`[data-pu-bonus="${reps}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  if (e.target.closest('[data-pu-undo]')) {
+    const { activeSession } = state;
+    const entry = activeSession?.exercises.find((x) => x.id === BONUS_REPS.id);
+    if (!entry) return;
+    entry.sets.pop();
+    if (!entry.sets.length) activeSession.exercises.splice(activeSession.exercises.indexOf(entry), 1);
+    // Drop a workout that only existed for these reps
+    if (!activeSession.exercises.length && activeSession.name === 'Plus Ultra' && !activeSession.docId) state.activeSession = null;
+    saveActiveSession();
+    renderPlusUltra();
+    document.getElementById('live-dot').hidden = !state.activeSession;
+  }
 });
 
 function renderAll() {
   document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
-  const checkIns = loadCheckIns();
-  const unlocked = getStrongStreak(checkIns) >= 4;
-  const puTab = document.getElementById('tab-plusultra');
-  const fellBack = Boolean(puTab && !unlocked && puTab.getAttribute('aria-selected') === 'true');
-  if (puTab) puTab.hidden = !unlocked;
-  if (fellBack) switchTab('today');
+  const { open } = getStreak();
+  const onUltra = document.getElementById('tab-plusultra').getAttribute('aria-selected') === 'true';
+  if (onUltra && !open) switchTab('today');
   else renderToday();
   renderPlans();
   renderFood();
   renderProgress();
-  if (unlocked) renderPlusUltra();
+  if (open) renderPlusUltra();
 }
 
 renderAll();

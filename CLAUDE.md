@@ -10,7 +10,7 @@ Ultra-simple, timer-free, rep-first fitness PWA with Capacitor Android/iOS shell
 - Escape user-generated text with `esc()`. Neutralize CSV formula injection.
 - Every personal Firestore collection is single-owner (`ownerId == request.auth.uid`), default deny, no public reads.
 - Day logic uses local `dayKey()`, never UTC date strings.
-- Plus Ultra stays `[hidden]` until 4 consecutive local days of "Strong" check-ins. The Today card may hint at "a secret" but does not name it before then.
+- Plus Ultra is earned with 4 "Strong" check-ins. Days without a check-in are rest days and keep the streak while they fit the weekly goal (goal 4 = 3 rest days in any 7). A Good or Tired check-in ends the streak. The tab stays `[hidden]` except on days checked in Strong during a streak of 4 or more. Before the first unlock, Today may hint at "a secret" but does not name it.
 
 ## Verify
 `npm run build && node --check server.js`
