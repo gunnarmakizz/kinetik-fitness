@@ -310,6 +310,11 @@ let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById('toast');
   if (!el) return;
+  // Reopen the popover so the message sits above any open dialog
+  if (el.showPopover) {
+    if (el.matches(':popover-open')) el.hidePopover();
+    el.showPopover();
+  }
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
@@ -1116,9 +1121,12 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
   const equip = ['gym', 'db', 'bw'].includes(rawEquip) ? rawEquip : 'gym';
   const checked = Array.from(document.querySelectorAll('#routine-ex-checklist input:checked')).map((c) => c.value);
   if (!name || !checked.length) { showToast('Pick a name and exercise'); return; }
+  const btn = e.target.querySelector('[type="submit"]');
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     const user = await requireAuthUser();
-    await addDoc(collection(db, 'routines'), {
+    await addEntry('routines', {
       ownerId: user.uid,
       name,
       equip,
@@ -1126,11 +1134,12 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
       tag: 'Custom',
       items: checked.map((id) => ({ id, sets: 3, reps: 8 })),
       createdAt: new Date().toISOString()
-    });
+    }, `Saved ${name}`);
     routineDlg.close();
-    showToast(`Saved ${name}`);
   } catch (err) {
     reportWriteError(err, OperationType.CREATE, 'routines');
+  } finally {
+    btn.disabled = false;
   }
 });
 
