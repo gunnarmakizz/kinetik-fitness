@@ -21,7 +21,7 @@ const ready = (page) => expect.poll(() => page.evaluate(async () => {
   return Boolean(navigator.serviceWorker.controller && reg?.active?.state === 'activated' && !reg.installing && !reg.waiting);
 })).toBe(true);
 const works = async (page) => {
-  await expect(page.locator('#today-rec-list > *').first()).toBeVisible();
+  await expect(page.locator('#today-rec-meta')).toContainText('exercises');
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.header-actions')).display)).toBe('flex');
 };
 const script = (page) => page.evaluate(() => document.querySelector('script[type=module]').src.split('/').pop());

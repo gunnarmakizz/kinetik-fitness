@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1f4d38" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0d1310" media="(prefers-color-scheme: dark)" />
   <meta name="description" content="Kinetik — simple, fast strength, cardio, and protein tracker." />
@@ -50,13 +50,11 @@
     </div>
 
     <nav class="tab-bar" role="tablist" aria-label="Main sections">
-      <button type="button" role="tab" id="tab-today" aria-selected="true" aria-controls="panel-today" data-tab="today" class="tab-btn">Today</button>
-      <button type="button" role="tab" id="tab-workout" aria-selected="false" aria-controls="panel-workout" data-tab="workout" class="tab-btn">
-        Workout <span id="live-dot" class="live-dot" hidden aria-hidden="true"></span>
-      </button>
-      <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn">Plans</button>
-      <button type="button" role="tab" id="tab-food" aria-selected="false" aria-controls="panel-food" data-tab="food" class="tab-btn">Food</button>
-      <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn">Progress</button>
+      <button type="button" role="tab" id="tab-today" aria-selected="true" aria-controls="panel-today" data-tab="today" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</button>
+      <button type="button" role="tab" id="tab-workout" aria-selected="false" aria-controls="panel-workout" data-tab="workout" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg><span>Workout<span id="live-dot" class="live-dot" hidden aria-hidden="true"></span></span></button>
+      <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Plans</button>
+      <button type="button" role="tab" id="tab-food" aria-selected="false" aria-controls="panel-food" data-tab="food" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 3v18M17 3c-2 1.5-3 4-3 7 0 1.5 1 2.5 3 2.5V21z"/></svg>Food</button>
+      <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-9M10 20V4M16 20v-7M21 20H2"/></svg>Progress</button>
       <button type="button" role="tab" id="tab-plusultra" aria-selected="false" aria-controls="panel-plusultra" data-tab="plusultra" class="tab-btn tab-plus-ultra" aria-label="Plus Ultra" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg></button>
     </nav>
 
@@ -73,94 +71,50 @@
           <p id="streak-note" class="muted"></p>
         </div>
 
-        <!-- Daily check-in -->
+        <!-- Up next -->
+        <div class="card hero-card stack">
+          <div>
+            <p class="eyebrow" id="today-mode-label">Up next</p>
+            <h2 id="today-rec-title" class="title-lg"></h2>
+            <details class="rec-details">
+              <summary><span id="today-rec-meta" class="muted"></span></summary>
+              <div id="today-rec-list" class="simple-list"></div>
+            </details>
+          </div>
+          <button id="start-rec-btn" type="button" class="btn btn-primary full">Start workout</button>
+          <div class="btn-row">
+            <button id="swap-plan-btn" type="button" class="btn btn-ghost grow">Next plan</button>
+            <button id="own-workout-btn" type="button" data-own-workout class="btn btn-ghost grow">No plan</button>
+          </div>
+        </div>
+
+        <!-- Daily check-in: one tap -->
         <div class="card compact-card stack-sm">
           <div class="row-between">
             <span class="eyebrow">How do you feel?</span>
             <span id="strong-streak-text" class="streak-chip tabular"></span>
           </div>
-          <div class="pill-group" role="group" aria-label="Daily readiness">
+          <div class="pill-group" role="group" aria-label="How do you feel today?">
             <button type="button" data-feel="easy" aria-pressed="false" class="pill-btn">Tired</button>
-            <button type="button" data-feel="normal" aria-pressed="true" class="pill-btn">Good</button>
+            <button type="button" data-feel="normal" aria-pressed="false" class="pill-btn">Good</button>
             <button type="button" data-feel="push" aria-pressed="false" class="pill-btn">Strong</button>
           </div>
-          <div class="row-between feel-footer">
-            <p id="feel-note" class="muted">Match last session reps.</p>
-            <button id="feel-submit-btn" type="button" class="btn btn-primary btn-xs">Check in</button>
-          </div>
+          <p id="feel-note" class="muted">Tap one to check in for today.</p>
           <p id="feel-feedback" class="feel-feedback" aria-live="polite"></p>
           <button id="enter-ultra-btn" type="button" data-goto-tab="plusultra" class="btn btn-gold full" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg> Enter Plus Ultra</button>
         </div>
 
-        <!-- Recommended Workout (Hero) -->
-        <div class="card hero-card stack">
-          <div class="row-between">
-            <div>
-              <p class="eyebrow" id="today-mode-label">Up next</p>
-              <h2 id="today-rec-title" class="title-lg">Push — Chest &amp; Shoulders</h2>
-            </div>
-            <div class="seg-group" role="group" aria-label="Equipment">
-              <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
-              <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
-              <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
-            </div>
-          </div>
-
-          <div id="today-rec-list" class="simple-list"></div>
-
-          <div class="btn-row wrap">
-            <button id="start-rec-btn" type="button" class="btn btn-primary grow">Start Workout</button>
-            <button id="swap-plan-btn" type="button" class="btn btn-ghost">Other</button>
-          </div>
-          <button id="own-workout-btn" type="button" data-own-workout class="btn btn-ghost full">Start without a plan</button>
-        </div>
-
-        <!-- Compact Status Row: Week + Food -->
-        <div class="grid grid-2">
-          <div class="card compact-card stack-sm">
-            <div class="row-between">
-              <span class="eyebrow">This week</span>
-              <select id="weekly-goal-select" class="select-xs" aria-label="Weekly workout goal">
-                <option value="2">Goal: 2</option>
-                <option value="3">Goal: 3</option>
-                <option value="4" selected>Goal: 4</option>
-                <option value="5">Goal: 5</option>
-                <option value="6">Goal: 6</option>
-              </select>
-            </div>
-            <div class="kpi-line">
-              <strong id="week-count-text" class="tabular">0/4</strong>
-              <span class="muted">workouts</span>
-            </div>
-            <div id="week-days-strip" class="days-strip" aria-label="Days trained this week"></div>
-          </div>
-
-          <div class="card compact-card stack-sm">
-            <div class="row-between">
-              <span class="eyebrow">Today's fuel</span>
-              <button type="button" data-goto-tab="food" class="link-btn">Log →</button>
-            </div>
-            <div class="kpi-line">
-              <strong id="today-cal-text" class="tabular">0</strong>
-              <span class="muted" id="today-pro-text">0g protein</span>
-            </div>
-            <div class="bar-track" aria-hidden="true"><div id="today-cal-bar" class="bar-fill" style="width:0%"></div></div>
-          </div>
-        </div>
-
-        <!-- Quick Cardio -->
-        <div class="card compact-card stack-sm">
-          <div class="row-between">
-            <span class="eyebrow">Quick cardio</span>
-            <span class="muted">1-tap log</span>
-          </div>
-          <div class="chip-row">
-            <button type="button" data-cardio="Run" class="btn btn-ghost btn-sm">+ Run</button>
-            <button type="button" data-cardio="Walk" class="btn btn-ghost btn-sm">+ Walk</button>
-            <button type="button" data-cardio="Bike" class="btn btn-ghost btn-sm">+ Bike</button>
-            <button type="button" data-cardio="Stretch" class="btn btn-ghost btn-sm">+ Stretch</button>
-          </div>
-        </div>
+        <button type="button" data-goto-tab="progress" class="card compact-card stat-card">
+          <span class="eyebrow">This week</span>
+          <strong id="week-count-text" class="tabular">0 of 4</strong>
+          <span class="muted">workouts</span>
+        </button>
+        <button type="button" data-goto-tab="food" class="card compact-card stat-card">
+          <span class="eyebrow">Food today</span>
+          <strong id="today-cal-text" class="tabular">0</strong>
+          <span id="today-goal-text" class="muted tabular">of 2,200 calories</span>
+        </button>
+        <button id="open-cardio" type="button" class="btn btn-ghost full">+ Log cardio</button>
       </section>
 
       <!-- WORKOUT (NO TIMERS, PURE REPS & WEIGHT) -->
@@ -211,21 +165,19 @@
       <section id="panel-food" role="tabpanel" aria-labelledby="tab-food" hidden class="panel animate-in">
         <div class="row-between">
           <h2>Food</h2>
-          <input id="nutrition-day-input" type="date" class="select-xs" aria-label="Select date" />
+          <label class="select-xs day-pick"><span id="nutrition-day-label">Today</span><input id="nutrition-day-input" type="date" aria-label="Choose a day" /></label>
         </div>
 
-        <div class="card stack-sm">
+        <div class="card compact-card stack-sm">
           <div class="row-between">
-            <strong id="cal-headline" class="tabular title-md">0 / 2,200 cal</strong>
-            <span id="pro-headline" class="badge tabular">0 / 150g protein</span>
+            <strong id="cal-headline" class="tabular title-md">2,200 calories left</strong>
+            <span id="cal-detail" class="muted tabular">0 of 2,200</span>
           </div>
           <div class="bar-track" aria-hidden="true"><div id="cal-bar" class="bar-fill" style="width:0%"></div></div>
-          <div class="bar-track" aria-hidden="true"><div id="pro-bar" class="bar-fill success" style="width:0%"></div></div>
-          <div id="macro-pie-wrap" class="macro-pie-layout" aria-label="Macro breakdown"></div>
+          <p id="macro-line" class="muted tabular"></p>
         </div>
 
         <div class="card stack-sm">
-          <h3>Log food</h3>
           <form id="meal-form" class="food-form meal-form">
             <div class="meal-name">
               <input id="meal-label" type="text" required maxlength="80" autocomplete="off" placeholder="Search or type a food" aria-label="Food name" class="input" />
@@ -240,26 +192,29 @@
                 <button id="serving-more" type="button" class="btn btn-ghost" aria-label="Half a serving more">+</button>
               </span>
             </div>
+            <div id="meal-details" class="meal-details" hidden>
             <label class="field-group"><span class="field-label">Calories</span><input id="meal-cal" type="number" inputmode="decimal" step="any" required min="0" max="15000" placeholder="0" class="input tabular" /></label>
             <label class="field-group"><span class="field-label">Protein (g)</span><input id="meal-p" type="number" inputmode="decimal" step="any" required min="0" max="1000" placeholder="0" class="input tabular" /></label>
             <label class="field-group"><span class="field-label">Carbs (g)</span><input id="meal-c" type="number" inputmode="decimal" step="any" min="0" max="2000" placeholder="0" class="input tabular" /></label>
             <label class="field-group"><span class="field-label">Fat (g)</span><input id="meal-f" type="number" inputmode="decimal" step="any" min="0" max="1000" placeholder="0" class="input tabular" /></label>
             <button type="submit" class="btn btn-primary meal-submit-btn">Add food</button>
+            </div>
           </form>
-          <div class="chip-row">
-            <button type="button" data-preset='{"label":"Protein Shake","calories":150,"protein":30,"carbs":3,"fat":2}' class="btn btn-ghost btn-xs">+ Shake (30g)</button>
-            <button type="button" data-preset='{"label":"Yogurt Bowl","calories":280,"protein":24,"carbs":32,"fat":6}' class="btn btn-ghost btn-xs">+ Yogurt (24g)</button>
-            <button type="button" data-preset='{"label":"Chicken & Rice","calories":540,"protein":48,"carbs":60,"fat":12}' class="btn btn-ghost btn-xs">+ Chicken (48g)</button>
-            <button type="button" data-preset='{"label":"Eggs & Toast","calories":420,"protein":24,"carbs":36,"fat":20}' class="btn btn-ghost btn-xs">+ Eggs (24g)</button>
+          <div id="usual-foods" class="stack-sm">
+            <div class="row-between">
+              <h3 id="usual-title">Quick add</h3>
+              <span class="muted">One tap adds it</span>
+            </div>
+            <div id="usual-list" class="item-list"></div>
           </div>
         </div>
 
         <div class="card stack-sm">
           <div class="row-between">
-            <h3>Logged</h3>
+            <h3 id="logged-title">Logged today</h3>
             <span id="meal-count-label" class="muted tabular">0 items</span>
           </div>
-          <div id="meal-list" class="list-divide"></div>
+          <div id="meal-list" class="item-list"></div>
         </div>
 
         <div class="card stack-sm">
@@ -401,6 +356,24 @@
           <button type="button" data-set-theme="dark" aria-pressed="false" class="seg-btn">Dark</button>
         </div>
       </div>
+      <div class="field-group">
+        <span id="equip-label" class="field-label">Your equipment</span>
+        <div class="seg-group" role="group" aria-labelledby="equip-label">
+          <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
+          <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
+          <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
+        </div>
+      </div>
+      <label class="field-group">
+        <span class="field-label">Weekly goal</span>
+        <select id="weekly-goal-select" class="input">
+          <option value="2">2 workouts</option>
+          <option value="3">3 workouts</option>
+          <option value="4" selected>4 workouts</option>
+          <option value="5">5 workouts</option>
+          <option value="6">6 workouts</option>
+        </select>
+      </label>
       <button id="install-app-btn" type="button" class="btn btn-primary full" hidden>Install Kinetik</button>
     </div>
   </dialog>
@@ -467,34 +440,59 @@
     </div>
   </dialog>
 
-  <!-- Routine Builder -->
-  <dialog id="routine-dialog" closedby="any" aria-labelledby="routine-dialog-title">
+  <!-- Cardio -->
+  <dialog id="cardio-dialog" class="sheet" closedby="any" aria-labelledby="cardio-title">
+    <div class="dialog-head">
+      <h1 id="cardio-title">Log cardio</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body cardio-grid">
+      <button type="button" data-cardio="Run" class="btn btn-ghost">Run</button>
+      <button type="button" data-cardio="Walk" class="btn btn-ghost">Walk</button>
+      <button type="button" data-cardio="Bike" class="btn btn-ghost">Bike</button>
+      <button type="button" data-cardio="Stretch" class="btn btn-ghost">Stretch</button>
+    </div>
+  </dialog>
+
+  <!-- Past workout -->
+  <dialog id="workout-dialog" class="sheet" closedby="any" aria-labelledby="past-title">
+    <div class="dialog-head">
+      <div>
+        <h1 id="past-title"></h1>
+        <p id="past-date" class="muted"></p>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div id="past-list" class="dialog-body item-list"></div>
+    <div class="sheet-foot stack-sm">
+      <button id="past-again" type="button" class="btn btn-primary full">Do this again</button>
+      <button id="past-remove" type="button" class="btn btn-ghost btn-danger-hover full">Remove workout</button>
+    </div>
+  </dialog>
+
+  <!-- Plan builder. A tap outside does not close it, so a half-made plan is not lost. -->
+  <dialog id="routine-dialog" class="sheet tall" aria-labelledby="routine-dialog-title">
     <div class="dialog-head">
       <h1 id="routine-dialog-title">New plan</h1>
       <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
     </div>
-    <form id="routine-form" class="dialog-body stack">
-      <div class="grid grid-2">
+    <form id="routine-form" class="plan-form">
+      <div class="dialog-body stack">
         <label class="field-group">
           <span class="field-label">Name</span>
-          <input id="routine-name-input" type="text" required placeholder="e.g. Arms Day" class="input" />
+          <input id="routine-name-input" type="text" required maxlength="80" autocomplete="off" placeholder="Arms day" class="input" />
         </label>
-        <label class="field-group">
-          <span class="field-label">Equipment</span>
-          <select id="routine-equip-input" class="input">
-            <option value="gym">Gym</option>
-            <option value="db">Dumbbells</option>
-            <option value="bw">Bodyweight</option>
-          </select>
-        </label>
+        <div class="field-group">
+          <label class="field-label" for="plan-search">Add exercises</label>
+          <input id="plan-search" type="text" maxlength="60" autocomplete="off" placeholder="Search or type your own" class="input" />
+          <div id="plan-matches" class="dialog-list plan-matches" hidden></div>
+        </div>
+        <div id="plan-items" class="item-list"></div>
+        <p id="plan-hint" class="muted"></p>
       </div>
-      <div class="field-group">
-        <span class="field-label">Exercises</span>
-        <div id="routine-ex-checklist" class="checklist-grid"></div>
-      </div>
-      <div class="row-end">
-        <button type="button" id="cancel-routine-btn" class="btn btn-ghost btn-sm">Cancel</button>
-        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+      <div class="sheet-foot stack-sm">
+        <button type="submit" class="btn btn-primary full">Save plan</button>
+        <button id="delete-plan-btn" type="button" class="btn btn-ghost btn-danger-hover full" hidden>Delete plan</button>
       </div>
     </form>
   </dialog>

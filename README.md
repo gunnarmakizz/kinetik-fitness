@@ -8,10 +8,10 @@ Simple, fast, timer-free strength and nutrition tracker — installable as an ap
 
 ## Features (5 Tabs)
 
-- **Today** — Weekly consistency snapshot, daily overview, and quick access to your next workout.
+- **Today** — Your next workout first, a one-tap check-in, and the week at a glance.
 - **Workout** — Fast, timer-free live logger with pure **Set | Weight | Reps | Done** rows, searchable exercises, a start without a plan, and new-best alerts.
-- **Plans** — Ready-to-use training templates plus your own plans.
-- **Food** — Simple daily calorie and macro tracking with quick meal presets and recent day history.
+- **Plans** — Ready-to-use training templates plus a search-based builder for your own plans.
+- **Food** — Simple daily calorie and macro tracking with search first and your usual foods one tap away.
 - **Progress** — Strength trends, volume history, recent workouts, **spreadsheet export**, and account/data controls.
 - **Cloud Sync** — Google Sign-In with owner-scoped Cloud Firestore persistence (`workouts`, `routines`, `nutritionLogs`, `userSettings`).
 

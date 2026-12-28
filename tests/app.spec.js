@@ -22,7 +22,6 @@ test('a guest who signs in at Finish keeps their workout, check-in and kilograms
   await page.reload();
   await expect(page.locator('#today-rec-list')).toContainText('kg');
   await page.click('[data-feel=push]');
-  await page.click('#feel-submit-btn');
   await app.add('leg press');
   await app.box('w').fill('61.25');
   await app.check();
@@ -82,7 +81,6 @@ test('two people on one phone stay separate', async ({ page, app }) => {
   await app.unit('kg');
   await app.tab('today');
   await page.click('[data-feel=push]');
-  await page.click('#feel-submit-btn');
   await app.add('leg press');
   await app.check();
   await app.signOut();
@@ -93,7 +91,9 @@ test('two people on one phone stay separate', async ({ page, app }) => {
   await expect(page.locator('#workout-empty')).toBeVisible();
   await app.tab('today');
   await expect(page.locator('#strong-streak-text')).toContainText('4 Strong days');
+  await page.click('#settings-btn');
   await page.click('[data-equip=db]');
+  await page.click('#settings-dialog .icon-close');
   await expect.poll(async () => (await settingsOf(b))?.equip).toBe('db');
   expect(await settingsOf(b)).toMatchObject({ unit: 'lb', calorieTarget: 2200 });
   await app.signOut();
@@ -143,7 +143,7 @@ test('settings show at once when reopened, even without signal', async ({ page, 
   await expect.poll(async () => (await settingsOf(uid))?.unit).toBe('kg');
   await page.route(/:8085/, (r) => r.abort());
   await page.reload();
-  expect(await page.locator('#today-rec-list').innerText()).toContain('kg');
+  expect(await page.locator('#today-rec-list').textContent()).toContain('kg');
 });
 
 test('the same exercise added twice counts in full', async ({ page, app }) => {
@@ -162,7 +162,7 @@ test('plates use the weight just typed', async ({ page, app }) => {
   await expect(page.locator('#plate-target-input')).toHaveValue('225');
 });
 
-test('sets need reps, and finished sets are not removed by one tap', async ({ page, app }) => {
+test('sets need reps, and a removed set can come back', async ({ page, app }) => {
   await app.add('leg press');
   await app.box('r').fill('');
   await app.check();
@@ -176,11 +176,9 @@ test('sets need reps, and finished sets are not removed by one tap', async ({ pa
   await expect(page.locator('#session-sets-count')).toHaveText('0/3');
   await app.check(2);
   await page.click('[data-del-set]');
-  await expect(page.locator('#session-sets-count')).toHaveText('1/3');
-  await page.click('[data-del-set]');
   await expect(page.locator('#session-sets-count')).toHaveText('0/2');
-  await page.click('[data-del-set]');
-  await expect(page.locator('#session-sets-count')).toHaveText('0/1');
+  await page.click('#toast button');
+  await expect(page.locator('#session-sets-count')).toHaveText('1/3');
 });
 
 test('food takes decimals, keeps corrections and unsaved goals', async ({ page, app }) => {
@@ -209,7 +207,7 @@ test('weekly count, own exercises in plans, and lifts without weight', async ({ 
   await lift(uid, [['Sled push', [0, 20]]], early);
   await lift(uid, [['bench', [100, 5]]], daysAgo(7));
   await put('routines', { ownerId: uid, name: 'Mine', equip: 'gym', items: [{ id: 'Sled push', sets: 3, reps: 8 }] });
-  await expect(page.locator('#week-count-text')).toHaveText('1/4');
+  await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
   await expect(page.locator('#today-rec-list')).toContainText('Sled push');
   await app.tab('progress');
   await page.selectOption('#chart-exercise-select', 'Sled push');
@@ -227,7 +225,9 @@ test('changing the weekly goal does not rewrite a streak', async ({ page, site }
   });
   await page.goto(site.url);
   await expect(page.locator('#tab-plusultra')).toBeVisible();
+  await page.click('#settings-btn');
   await page.selectOption('#weekly-goal-select', '5');
+  await page.click('#settings-dialog .icon-close');
   await expect(page.locator('#tab-plusultra')).toBeVisible();
   await page.reload();
   await expect(page.locator('#tab-plusultra')).toBeVisible();
@@ -263,15 +263,20 @@ test('deleting an account with an old sign-in asks Google first', async ({ page,
   const name = person('old');
   const uid = await app.signIn(name);
   await lift(uid, [['bench', [100, 5]]]);
-  // Make the session look an hour old
-  await page.route(/securetoken.googleapis.com/, async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    const parts = body.id_token.split('.');
-    const claims = JSON.parse(Buffer.from(parts[1], 'base64url'));
-    parts[1] = Buffer.from(JSON.stringify({ ...claims, auth_time: claims.iat - 3600 })).toString('base64url');
-    body.id_token = body.access_token = parts.join('.');
-    await route.fulfill({ response: res, json: body });
+  // Make the session look an hour old, inside the page so that no request can slip past
+  await page.evaluate(() => {
+    const realFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const res = await realFetch(...args);
+      if (!String(args[0]?.url || args[0]).includes('securetoken.googleapis.com')) return res;
+      const body = await res.json();
+      const [head, claims, sign] = body.id_token.split('.');
+      const old = JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));
+      old.auth_time = old.iat - 3600;
+      body.id_token = body.access_token = [head, btoa(JSON.stringify(old)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''), sign].join('.');
+      window.madeOld = true;
+      return new Response(JSON.stringify(body), { status: res.status, headers: { 'content-type': 'application/json' } });
+    };
   });
   await app.tab('progress');
   await expect(page.locator('#stat-total-workouts')).toHaveText('1');
@@ -280,6 +285,7 @@ test('deleting an account with an old sign-in asks Google first', async ({ page,
   await page.evaluate(() => { window.Capacitor = { Plugins: { GoogleSignIn: { signIn: () => new Promise(() => {}) } } }; });
   await press();
   await expect(page.locator('#signin-dialog')).toBeVisible();
+  expect(await page.evaluate(() => window.madeOld)).toBe(true);
   await page.click('#signin-close');
   await expect(page.locator('#toast')).toHaveText('Account not deleted');
   expect((await saved('workouts', uid)).length).toBe(1);
@@ -297,7 +303,6 @@ test('deleting an account', async ({ page, app, context }) => {
   await app.unit('kg');
   await app.tab('today');
   await page.click('[data-feel=push]');
-  await page.click('#feel-submit-btn');
   await app.tab('progress');
   await expect(page.locator('#stat-total-workouts')).toHaveText('1');
   const press = async () => { await page.click('#delete-account-btn'); await page.click('#delete-account-btn'); };
@@ -318,3 +323,214 @@ test('deleting an account', async ({ page, app, context }) => {
   await page.waitForTimeout(2000);
   expect((await saved('userSettings', uid)).length).toBe(0);
 });
+
+test('tapping a feeling checks in, and Undo takes it back', async ({ page, app }) => {
+  const pressed = page.locator('[data-feel][aria-pressed=true]');
+  await expect(pressed).toHaveCount(0);
+  await page.click('[data-feel=push]');
+  await expect(pressed).toHaveText('Strong');
+  await page.click('#toast button');
+  await expect(pressed).toHaveCount(0);
+  await page.click('[data-feel=push]');
+  // Ending a streak takes a second tap
+  await page.click('[data-feel=normal]');
+  await expect(pressed).toHaveText('Strong');
+  await expect(page.locator('#feel-feedback')).toContainText('Tap Good again');
+  await page.click('[data-feel=normal]');
+  await expect(pressed).toHaveText('Good');
+  await page.reload();
+  await expect(pressed).toHaveText('Good');
+});
+
+test('finished exercises fold, show last time, and come back after removal', async ({ page, app }) => {
+  const uid = await app.signIn(person('fold'));
+  await lift(uid, [['leg_press', [200, 10], [200, 9], [210, 8]]]);
+  await app.add('leg press');
+  await expect(page.locator('.last-time')).toHaveText('Last time: 200 × 10, 9 · 210 × 8');
+  await app.add('lateral raise');
+  for (let i = 0; i < 3; i++) await app.check(i);
+  await expect(page.locator('.ex-fold')).toContainText('3 sets · best 200 × 10');
+  await expect(page.locator('.ex-card h3')).toHaveText(['Lateral Raise']);
+  await page.click('.ex-fold');
+  await expect(page.locator('.ex-card')).toHaveCount(2);
+  await page.click('[data-fold-ex]');
+  await expect(page.locator('.ex-fold')).toHaveCount(1);
+  await page.click('[data-rm-ex]');
+  await expect(page.locator('.ex-card')).toHaveCount(0);
+  await page.click('#toast button');
+  await expect(page.locator('.ex-card h3')).toHaveText(['Lateral Raise']);
+  expect((await app.draft()).exercises.map((e) => e.id)).toEqual(['leg_press', 'lat_raise']);
+});
+
+test('usual foods add in one tap, and removing one can be undone', async ({ page, app }) => {
+  const uid = await app.signIn(person('usual'));
+  const log = (label, calories) => put('nutritionLogs', { ownerId: uid, day: daysAgo(1).toLocaleDateString('en-CA'), label, calories, protein: 30, carbs: 0, fat: 11, createdAt: daysAgo(1).toISOString() });
+  await log('Banana', 105);
+  await log('Ground beef, 90% lean (4 oz cooked)', 245);
+  await log('Ground beef, 90% lean (4 oz cooked)', 245);
+  await app.tab('food');
+  const first = page.locator('#usual-list > div').first();
+  await expect(first).toContainText('Ground beef, 90% lean');
+  await expect(first).toContainText('4 oz cooked · 245 calories · 30g protein');
+  await first.locator('button').click();
+  await expect(page.locator('#cal-headline')).toHaveText('1,955 calories left');
+  const today = async () => (await saved('nutritionLogs', uid)).filter((m) => m.day === daysAgo(0).toLocaleDateString('en-CA'));
+  await expect.poll(async () => (await today()).length).toBe(1);
+  const [before] = await today();
+  await page.click('[data-del-meal]');
+  await expect(page.locator('#toast')).toContainText('removed');
+  await expect.poll(async () => (await today()).length).toBe(0);
+  await page.click('#toast button');
+  await expect.poll(async () => (await today())[0]).toEqual(before);
+  // Typing swaps the usual foods for the form
+  await page.fill('#meal-label', 'soup');
+  await expect(page.locator('#usual-foods')).toBeHidden();
+  await expect(page.locator('#meal-cal')).toBeVisible();
+  await page.click('#meal-clear');
+  await expect(page.locator('#usual-foods')).toBeVisible();
+  await expect(page.locator('#meal-cal')).toBeHidden();
+});
+
+test('a slow save never takes over the Undo of a removal', async ({ page, app, context }) => {
+  await app.signIn(person('slow'));
+  await app.tab('food');
+  await context.setOffline(true);
+  await page.locator('[data-preset]').first().click();
+  await page.click('[data-del-meal]');
+  await expect(page.locator('#toast')).toContainText('removed');
+  await context.setOffline(false);
+  // Longer than the wait before "Saved on this phone"
+  await page.waitForTimeout(3600);
+  await expect(page.locator('#toast')).toContainText('removed');
+  await page.click('#toast button');
+  await expect(page.locator('#meal-list')).toContainText('Protein Shake');
+  await expect(page.locator('#cal-headline')).toHaveText('2,050 calories left');
+});
+
+test('open a past workout, do it again, remove it and undo', async ({ page, app }) => {
+  const uid = await app.signIn(person('past'));
+  await lift(uid, [['bench', [185, 8], [185, 7]], ['Sled push', [0, 20]]]);
+  await app.tab('progress');
+  await page.click('[data-past]');
+  await expect(page.locator('#past-list')).toContainText('185 lb × 8, 7');
+  await expect(page.locator('#past-list')).toContainText('20 reps');
+  await page.click('#past-again');
+  await expect(page.locator('#session-sets-count')).toHaveText('0/3');
+  await expect(app.box('w')).toHaveValue('185');
+  // Doing it again never replaces a workout without asking
+  await app.tab('progress');
+  await page.click('[data-past]');
+  await page.click('#past-again');
+  await expect(page.locator('#replace-dialog')).toBeVisible();
+  await page.click('#replace-dialog [value=keep]');
+  await app.tab('progress');
+  const [before] = await saved('workouts', uid);
+  await page.click('[data-past]');
+  await page.click('#past-remove');
+  await expect.poll(async () => (await saved('workouts', uid)).length).toBe(0);
+  await page.click('#toast button');
+  await expect.poll(async () => (await saved('workouts', uid))[0]).toEqual(before);
+});
+
+test('build, reorder, edit, delete and restore a plan', async ({ page, app }) => {
+  const uid = await app.signIn(person('plan'));
+  const plans = () => saved('routines', uid);
+  await app.tab('plans');
+  await page.click('#open-routine-builder');
+  await page.fill('#routine-name-input', 'Arms day');
+  for (const text of ['dumbbell curl', 'pushup', 'zz own move']) {
+    await page.fill('#plan-search', text);
+    await page.keyboard.press('Enter');
+  }
+  const rows = page.locator('[data-plan-row]');
+  await expect(rows).toHaveCount(3);
+  await page.click('[data-plan-more="0"]');
+  // Drag the last one to the top
+  const from = await rows.nth(2).locator('[data-plan-drag]').boundingBox();
+  const to = await rows.nth(0).boundingBox();
+  await page.mouse.move(from.x + 10, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 10, to.y + 60, { steps: 12 });
+  await page.mouse.move(from.x + 10, to.y + 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(rows.first()).toContainText('Zz own move');
+  await page.click('#routine-form [type=submit]');
+  await expect(page.locator('#routine-dialog')).toBeHidden();
+  await expect.poll(async () => (await plans()).length).toBe(1);
+  const [made] = await plans();
+  expect(made.items.map((i) => i.sets)).toEqual([3, 4, 3]);
+  expect(made.items[0].id).toBe('Zz own move');
+  expect(made.equip).toBe('db');
+
+  await page.click('[data-edit-routine]');
+  await page.fill('#routine-name-input', 'Arm day');
+  await rows.first().locator('[data-plan-drag]').focus();
+  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 3; i++) await page.click('[data-plan-less="2"]');
+  await expect(rows).toHaveCount(2);
+  await page.click('#routine-form [type=submit]');
+  await expect.poll(async () => (await plans())[0].name).toBe('Arm day');
+  const [edited] = await plans();
+  expect(edited.items.map((i) => i.id)).toEqual([made.items[1].id, 'Zz own move']);
+  expect(edited.createdAt).toBe(made.createdAt);
+
+  await page.click('[data-edit-routine]');
+  await page.click('#delete-plan-btn');
+  await expect.poll(async () => (await plans()).length).toBe(0);
+  await page.click('#toast button');
+  await expect.poll(async () => (await plans())[0]).toEqual(edited);
+});
+
+test('cardio logs from its sheet and can be undone', async ({ page, app }) => {
+  const uid = await app.signIn(person('cardio'));
+  await page.click('#open-cardio');
+  await page.click('[data-cardio=Walk]');
+  await expect(page.locator('#toast')).toContainText('Logged Walk');
+  expect((await saved('workouts', uid)).length).toBe(1);
+  await page.click('#toast button');
+  await expect.poll(async () => (await saved('workouts', uid)).length).toBe(0);
+});
+
+for (const width of [320, 360, 390, 430]) {
+  test(`every screen fits at ${width}px`, async ({ page, app }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const uid = await app.signIn(person('fit'));
+    await lift(uid, [['bench', [185, 8], [185, 7]], ['db_ohp', [40, 10]]]);
+    await put('routines', { ownerId: uid, name: 'My long upper body plan', equip: 'db', items: [{ id: 'db_ohp', sets: 3, reps: 8 }, { id: 'pullup', sets: 3, reps: 8 }] });
+    await put('nutritionLogs', { ownerId: uid, day: daysAgo(0).toLocaleDateString('en-CA'), label: 'Ground beef, 90% lean (4 oz cooked)', calories: 2450, protein: 30, carbs: 100, fat: 11, createdAt: daysAgo(0).toISOString() });
+    const check = async (name) => {
+      const problems = await page.evaluate(() => {
+        const root = [...document.querySelectorAll('dialog[open]')].pop() || document;
+        const shown = [...root.querySelectorAll('button, a, select, input, summary, strong, h1, h2, h3, h4')].filter((el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width);
+        const out = shown.filter((el) => { const r = el.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1; });
+        const small = shown.filter((el) => el.matches('button, select, summary, input') && !el.closest('.day-pick') && !el.matches('.drag-handle') && el.getBoundingClientRect().height < 43.5);
+        const cut = shown.filter((el) => !el.matches('input, select') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth);
+        const list = (l) => l.map((el) => `${el.id || el.className} ${el.textContent.slice(0, 20)}`);
+        return { sideways: document.documentElement.scrollWidth - innerWidth, out: list(out), small: list(small), cut: list(cut) };
+      });
+      expect(problems, name).toEqual({ sideways: 0, out: [], small: [], cut: [] });
+    };
+    const close = () => page.keyboard.press('Escape');
+    await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
+    await page.click('.rec-details summary');
+    await check('today');
+    await page.click('#open-cardio'); await check('cardio'); await close();
+    await page.click('#settings-btn'); await check('settings'); await close();
+    await app.tab('plans'); await check('plans');
+    await page.click('[data-edit-routine]'); await check('plan builder');
+    await page.fill('#plan-search', 'press'); await check('plan search'); await close();
+    await app.tab('food'); await check('food');
+    await expect(page.locator('#cal-headline')).toHaveText('250 calories over');
+    await page.fill('#meal-label', 'beef'); await check('food search');
+    await page.locator('.food-match').first().click(); await check('food serving');
+    await app.tab('progress'); await check('progress');
+    await page.click('[data-past]'); await check('past workout');
+    await page.click('#past-again');
+    await app.check(0); await app.check(1);
+    await expect(page.locator('.ex-fold')).toHaveCount(1);
+    await check('workout');
+    const tops = await page.locator('.tab-icon').evaluateAll((l) => [...new Set(l.map((i) => Math.round(i.getBoundingClientRect().top)))]);
+    expect(tops, 'tab icons line up').toHaveLength(1);
+    await page.click('[data-rm-ex]'); await check('undo');
+  });
+}
