@@ -155,7 +155,13 @@ function sanitizeActiveSession(raw) {
         : [];
       return { id: ex.id.trim(), sets: sets.length ? sets : [{ w: 0, r: 8, done: false }] };
     });
-  return { name, exercises };
+  const session = { name, exercises };
+  // Set once Finish has been tapped, so a retry updates the same workout instead of duplicating it
+  if (/^[A-Za-z0-9]{20}$/.test(raw.docId) && !Number.isNaN(Date.parse(raw.finishedAt))) {
+    session.docId = raw.docId;
+    session.finishedAt = raw.finishedAt;
+  }
+  return session;
 }
 
 function saveActiveSession() {
@@ -318,6 +324,21 @@ async function requireAuthUser() {
   return user;
 }
 
+// Tell the user when a write fails, then log the details
+function reportWriteError(err, operationType, path) {
+  const code = String(err?.code || '');
+  if (code.startsWith('auth/') || err?.message === 'Sign-in cancelled') {
+    showToast('Not saved. Sign in to save');
+    return;
+  }
+  showToast(operationType === OperationType.DELETE ? 'Could not delete. Try again' : 'Could not save. Try again');
+  try {
+    handleFirestoreError(err, operationType, path);
+  } catch {
+    // Already logged and shown to the user
+  }
+}
+
 // Theme toggle
 document.getElementById('theme-toggle').addEventListener('click', () => {
   const root = document.documentElement;
@@ -382,7 +403,7 @@ onAuthStateChanged(auth, (user) => {
       const d = snap.data();
       state.unit = d.unit === 'kg' ? 'kg' : 'lb';
       state.weeklyGoal = clampNum(d.weeklyGoal, 1, 7, 4);
-      state.equip = ['gym', 'home', 'bw'].includes(d.equip) ? d.equip : 'gym';
+      state.equip = ['gym', 'db', 'bw'].includes(d.equip) ? d.equip : 'gym';
       state.calorieTarget = clampNum(d.calorieTarget, 800, 10000, 2200);
       state.proteinTarget = clampNum(d.proteinTarget, 20, 500, 150);
       state.carbsTarget = clampNum(d.carbsTarget, 0, 1500, 220);
@@ -408,7 +429,7 @@ document.getElementById('auth-btn').addEventListener('click', async () => {
 });
 
 async function persistSettings() {
-  if (!auth.currentUser) return;
+  if (!auth.currentUser) return false;
   const uid = auth.currentUser.uid;
   try {
     await setDoc(doc(db, 'userSettings', uid), {
@@ -422,8 +443,10 @@ async function persistSettings() {
       fatTarget: Math.round(clampNum(state.fatTarget, 10, 400, 70)),
       updatedAt: new Date().toISOString()
     }, { merge: true });
+    return true;
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `userSettings/${uid}`);
+    reportWriteError(err, OperationType.WRITE, `userSettings/${uid}`);
+    return false;
   }
 }
 
@@ -484,7 +507,7 @@ function getLastPerformance(exId) {
 function getBestE1RM(exId) {
   let best = 0;
   for (const h of state.workouts) {
-    if (h.type !== 'strength') continue;
+    if (h.type !== 'strength' || (h.docId && h.docId === state.activeSession?.docId)) continue;
     const found = (h.exercises || []).find((e) => e.id === exId);
     if (!found) continue;
     for (const s of found.sets || []) best = Math.max(best, epley(Number(s.w) || 0, Number(s.r) || 0));
@@ -668,7 +691,7 @@ document.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('cl
     });
     showToast(`Logged ${b.dataset.cardio}`);
   } catch (err) {
-    if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'workouts');
+    reportWriteError(err, OperationType.CREATE, 'workouts');
   }
 }));
 
@@ -831,11 +854,35 @@ document.getElementById('active-exercises-container').addEventListener('click', 
 
 document.getElementById('discard-session-btn').addEventListener('click', (ev) => {
   if (!confirmTap(ev.currentTarget)) return;
+  const { docId } = state.activeSession || {};
   state.activeSession = null;
   saveActiveSession();
+  // Finish was already tapped, so cancel the queued save too
+  if (docId && auth.currentUser) {
+    deleteDoc(doc(db, 'workouts', docId)).catch((err) => reportWriteError(err, OperationType.DELETE, `workouts/${docId}`));
+  }
   switchTab('today');
   showToast('Workout discarded');
 });
+
+// Firestore writes only settle once the server replies, so stop waiting when there is no connection
+const SAVE_WAIT_MS = 8000;
+function settlesInTime(promise) {
+  return new Promise((resolve, reject) => {
+    const tid = setTimeout(() => resolve(false), navigator.onLine ? SAVE_WAIT_MS : 500);
+    promise.then(() => resolve(true), reject).finally(() => clearTimeout(tid));
+  });
+}
+
+function finishFailed(err) {
+  // A rejected save was never stored, so the next try starts with a new ID
+  if (state.activeSession && err?.code === 'permission-denied') {
+    delete state.activeSession.docId;
+    delete state.activeSession.finishedAt;
+    saveActiveSession();
+  }
+  reportWriteError(err, OperationType.CREATE, 'workouts');
+}
 
 document.getElementById('finish-session-btn').addEventListener('click', async (ev) => {
   if (!state.activeSession) return;
@@ -863,14 +910,37 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
   btn.disabled = true;
   try {
     const user = await requireAuthUser();
-    await addDoc(collection(db, 'workouts'), {
+    const session = state.activeSession;
+    if (!session) return;
+    session.docId ||= doc(collection(db, 'workouts')).id;
+    session.finishedAt ||= new Date().toISOString();
+    saveActiveSession();
+    const sent = JSON.stringify(session);
+    const unchanged = () => state.activeSession === session && JSON.stringify(session) === sent;
+
+    const save = setDoc(doc(db, 'workouts', session.docId), {
       ownerId: user.uid,
       name,
-      date: new Date().toISOString(),
+      date: session.finishedAt,
       durationSec: 0,
       type: 'strength',
       exercises: completedEx
     });
+    if (!(await settlesInTime(save))) {
+      showToast('No connection. Workout kept on this phone');
+      save.then(() => {
+        if (!unchanged()) return;
+        state.activeSession = null;
+        saveActiveSession();
+        renderToday();
+        renderWorkout();
+        showToast('Workout saved');
+      }, (err) => {
+        if (state.activeSession === session) finishFailed(err);
+      });
+      return;
+    }
+    if (!unchanged()) return;
     state.activeSession = null;
     saveActiveSession();
 
@@ -886,7 +956,7 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
     dlg.showModal();
     dlg.addEventListener('close', () => { dlg.returnValue = ''; switchTab('today'); }, { once: true });
   } catch (err) {
-    if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'workouts');
+    finishFailed(err);
   } finally {
     btn.disabled = false;
   }
@@ -1011,7 +1081,7 @@ document.getElementById('plans-grid').addEventListener('click', async (e) => {
       await deleteDoc(doc(db, 'routines', dBtn.dataset.delRoutine));
       showToast('Routine deleted');
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `routines/${dBtn.dataset.delRoutine}`);
+      reportWriteError(err, OperationType.DELETE, `routines/${dBtn.dataset.delRoutine}`);
     }
   }
 });
@@ -1029,7 +1099,7 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
   e.preventDefault();
   const name = document.getElementById('routine-name-input').value.trim().slice(0, 80);
   const rawEquip = document.getElementById('routine-equip-input').value;
-  const equip = ['gym', 'home', 'bw'].includes(rawEquip) ? rawEquip : 'gym';
+  const equip = ['gym', 'db', 'bw'].includes(rawEquip) ? rawEquip : 'gym';
   const checked = Array.from(document.querySelectorAll('#routine-ex-checklist input:checked')).map((c) => c.value);
   if (!name || !checked.length) { showToast('Pick a name and exercise'); return; }
   try {
@@ -1046,7 +1116,7 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
     routineDlg.close();
     showToast(`Saved ${name}`);
   } catch (err) {
-    if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'routines');
+    reportWriteError(err, OperationType.CREATE, 'routines');
   }
 });
 
@@ -1213,7 +1283,7 @@ async function saveMeal(entry) {
     showToast(`Added ${label}`);
     return true;
   } catch (err) {
-    if (err?.code?.includes('permission')) handleFirestoreError(err, OperationType.CREATE, 'nutritionLogs');
+    reportWriteError(err, OperationType.CREATE, 'nutritionLogs');
     return false;
   }
 }
@@ -1250,7 +1320,7 @@ document.getElementById('meal-list').addEventListener('click', async (e) => {
     await deleteDoc(doc(db, 'nutritionLogs', b.dataset.delMeal));
     showToast('Removed');
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `nutritionLogs/${b.dataset.delMeal}`);
+    reportWriteError(err, OperationType.DELETE, `nutritionLogs/${b.dataset.delMeal}`);
   }
 });
 document.getElementById('target-form').addEventListener('submit', async (e) => {
@@ -1269,11 +1339,13 @@ document.getElementById('target-form').addEventListener('submit', async (e) => {
     state.proteinTarget = nextPro;
     state.carbsTarget = nextCarbs;
     state.fatTarget = nextFat;
-    await persistSettings();
+    const saved = await persistSettings();
     renderFood();
     renderToday();
-    showToast('Goals saved');
-  } catch (err) {}
+    if (saved) showToast('Goals saved');
+  } catch (err) {
+    reportWriteError(err, OperationType.WRITE, 'userSettings');
+  }
 });
 
 // ============== PROGRESS ==============
