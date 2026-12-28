@@ -1210,7 +1210,7 @@ function renderPlans() {
         <p class="muted">${g.about}</p>
       </div>
       <div class="grid grid-2">
-        ${g.plans.map(planCard).join('') || '<div class="card"><p class="muted">Tap “+ New routine” to make your first one.</p></div>'}
+        ${g.plans.map(planCard).join('') || '<div class="card"><p class="muted">Tap “+ New plan” to make your first one.</p></div>'}
       </div>
     </section>
   `).join('');
@@ -1233,7 +1233,7 @@ document.getElementById('plans-groups').addEventListener('click', async (e) => {
   if (dBtn && confirmTap(dBtn)) {
     try {
       await deleteDoc(doc(db, 'routines', dBtn.dataset.delRoutine));
-      showToast('Routine deleted');
+      showToast('Plan deleted');
     } catch (err) {
       reportWriteError(err, OperationType.DELETE, `routines/${dBtn.dataset.delRoutine}`);
     }
