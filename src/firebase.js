@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -59,29 +59,49 @@ function isEmbeddedApp() {
   return window.Capacitor?.isNativePlatform?.() === true || /; wv\)/.test(navigator.userAgent);
 }
 
-export async function signInWithGoogle() {
-  if (normalizeLocalhostRedirect()) return null;
-  const embedded = isEmbeddedApp();
-  const dialog = document.getElementById('signin-dialog');
-  document.getElementById('signin-embedded').hidden = !embedded;
-  document.getElementById('signin-waiting').hidden = embedded;
-  document.getElementById('signin-close').textContent = embedded ? 'Not now' : 'Cancel';
+// Android's own Google account picker, present in app builds from 2.4.0
+const nativeGoogle = () => window.Capacitor?.Plugins?.GoogleSignIn;
 
-  // Closing the dialog always gives control back to the user
+async function signInNatively() {
+  const { idToken } = await nativeGoogle().signIn();
+  return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+}
+
+// Closing the dialog always gives control back to the user
+function openSignInDialog(useBrowser) {
+  const dialog = document.getElementById('signin-dialog');
+  document.getElementById('signin-embedded').hidden = !useBrowser;
+  document.getElementById('signin-waiting').hidden = useBrowser;
+  document.getElementById('signin-close').textContent = useBrowser ? 'Not now' : 'Cancel';
   const closed = new Promise((_, reject) => {
     dialog.addEventListener('close', () => {
       reject(Object.assign(new Error('Sign-in cancelled'), { code: 'auth/cancelled-by-user' }));
     }, { once: true });
   });
   if (!dialog.open) dialog.showModal();
-  if (embedded) return closed;
+  return { dialog, closed };
+}
 
+export async function signInWithGoogle() {
+  if (normalizeLocalhostRedirect()) return null;
+  const native = Boolean(nativeGoogle());
+  if (isEmbeddedApp() && !native) return openSignInDialog(true).closed;
+
+  const { dialog, closed } = openSignInDialog(false);
   try {
-    const result = await Promise.race([signInWithPopup(auth, new GoogleAuthProvider()), closed]);
+    const attempt = native ? signInNatively() : signInWithPopup(auth, new GoogleAuthProvider());
+    const result = await Promise.race([attempt, closed]);
     document.getElementById('popup-fallback-banner').hidden = true;
+    dialog.close();
     return result.user;
   } catch (err) {
     const code = err?.code || '';
+    if (native && code !== 'auth/cancelled-by-user') {
+      // Keep the dialog open and offer the browser instead
+      console.error('Google sign-in failed:', code, err?.message);
+      return openSignInDialog(true).closed;
+    }
+    dialog.close();
     if (
       window.self !== window.top ||
       code === 'auth/popup-blocked' ||
@@ -90,8 +110,6 @@ export async function signInWithGoogle() {
       showPopupFallback();
     }
     throw err;
-  } finally {
-    dialog.close();
   }
 }
 

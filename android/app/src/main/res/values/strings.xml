@@ -4,4 +4,6 @@
     <string name="title_activity_main">Kinetik</string>
     <string name="package_name">run.cloud.kinetik.app</string>
     <string name="custom_url_scheme">run.cloud.kinetik.app</string>
+    <!-- Public OAuth web client ID from the Firebase project -->
+    <string name="google_web_client_id" translatable="false">205856415089-5lls253muqald8a10sfhbpda3o7a6hoj.apps.googleusercontent.com</string>
 </resources>
