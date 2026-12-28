@@ -31,3 +31,5 @@ npm start         # Express server serving dist/ on PORT (default 8080)
 ```
 
 Push to `main` to run CI and automatically rebuild & publish **`Kinetik.apk`** to GitHub Releases. Redeploy Cloud Run to ship live web updates immediately to all installed PWA and APK users.
+
+The APK is signed with the permanent Kinetik key, stored as the Actions secrets `KINETIK_KEYSTORE_BASE64` and `KINETIK_KEYSTORE_PASSWORD`. Keep a private backup of that key: without it, installed apps cannot be updated. Running the workflow by hand on another branch builds a test APK without publishing it.
