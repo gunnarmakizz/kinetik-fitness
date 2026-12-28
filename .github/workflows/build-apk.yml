@@ -36,12 +36,12 @@ jobs:
       - name: Build signed APK
         working-directory: android
         env:
-          KEYSTORE_BASE64: ${{ secrets.KINETIK_KEYSTORE_BASE64 }}
-          KINETIK_KEYSTORE_PASSWORD: ${{ secrets.KINETIK_KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KINETIK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KINETIK_VERSION_CODE: ${{ github.run_number }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KINETIK_KEYSTORE_PASSWORD" ]; then
-            echo "::error::Add the KINETIK_KEYSTORE_BASE64 and KINETIK_KEYSTORE_PASSWORD secrets first"
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets first"
             exit 1
           fi
           export KINETIK_KEYSTORE_FILE="$RUNNER_TEMP/kinetik-release.jks"
