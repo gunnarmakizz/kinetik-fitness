@@ -281,6 +281,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .btn-gold { background: var(--gold); color: var(--gold-fg); border-color: var(--gold); font-weight: 700; }
 .btn-gold:hover { border-color: var(--gold); opacity: 0.92; }
 .btn:disabled { opacity: 0.5; cursor: default; }
+.search-start { justify-content: flex-start; background: var(--background); border: 1px solid var(--border-strong); color: var(--muted-foreground); font-weight: 500; }
 .btn-dashed { border-style: dashed; background: var(--card); }
 .btn-sm { min-height: 40px; font-size: 13px; padding: 6px 12px; border-radius: 9px; }
 .btn-xs { min-height: 36px; font-size: 12px; padding: 5px 10px; border-radius: 8px; }
@@ -597,8 +598,12 @@ dialog[open] { display: flex; flex-direction: column; }
 .dialog-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
 .icon-close { width: 44px; height: 44px; border: none; border-radius: 9px; background: transparent; color: var(--foreground); cursor: pointer; font-size: 16px; display: grid; place-items: center; }
 .icon-close:hover { background: var(--background); }
+/* Near the top, so the phone's keyboard does not cover the results */
+#exercise-picker-dialog { margin-top: 16px; }
 .dialog-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
 .dialog-list button { min-height: 44px; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--border); padding: 11px 6px; color: var(--foreground); display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+.dialog-list button strong, .dialog-list button .muted { display: block; }
+.picker-add { color: var(--primary); font-weight: 600; font-size: 12px; white-space: nowrap; }
 .dialog-list button:hover { background: var(--background); }
 .plate-stage { padding: 16px; border-radius: 12px; background: var(--background); border: 1px solid var(--border); text-align: center; }
 .plate-bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 64px; margin-top: 10px; }

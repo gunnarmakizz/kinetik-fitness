@@ -112,6 +112,7 @@
             <button id="start-rec-btn" type="button" class="btn btn-primary grow">Start Workout</button>
             <button id="swap-plan-btn" type="button" class="btn btn-ghost">Other</button>
           </div>
+          <button id="own-workout-btn" type="button" data-own-workout class="btn btn-ghost full">Start without a plan</button>
         </div>
 
         <!-- Compact Status Row: Week + Food -->
@@ -167,11 +168,12 @@
         <div id="workout-empty" class="card empty-card stack">
           <img class="sunrise" src="/icon.svg" width="88" height="88" alt="" />
           <div>
-            <h2>No active workout</h2>
-            <p class="muted">Start today's recommended session or pick a plan.</p>
+            <h2>What are you training today?</h2>
+            <p class="muted">Search for an exercise to start, or follow a plan.</p>
           </div>
+          <button type="button" data-own-workout class="btn search-start full">Search exercises...</button>
           <div class="btn-row wrap center">
-            <button id="empty-start-btn" type="button" class="btn btn-primary">Start Workout</button>
+            <button id="empty-start-btn" type="button" class="btn btn-ghost">Today's plan</button>
             <button id="empty-plans-btn" type="button" class="btn btn-ghost">Browse Plans</button>
           </div>
         </div>
@@ -362,7 +364,7 @@
       <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
     </div>
     <div class="dialog-body stack-sm">
-      <input id="picker-search" type="search" autofocus placeholder="Search..." aria-label="Search exercises" class="input" />
+      <input id="picker-search" type="search" autofocus maxlength="60" autocomplete="off" placeholder="Search or type an exercise" aria-label="Search exercises" class="input" />
       <div id="picker-filters" class="chip-row"></div>
       <div id="picker-list" class="dialog-list"></div>
     </div>

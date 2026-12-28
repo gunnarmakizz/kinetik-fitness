@@ -594,6 +594,15 @@ document.getElementById('unit-toggle').addEventListener('click', () => {
   showToast(`Units: ${state.unit}`);
 });
 
+// Search shared by foods and exercises: every typed word has to start a word in the text
+const searchWords = (text) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(Boolean);
+function searchRank(words, text) {
+  const parts = searchWords(text);
+  const starts = (part, w) => part.startsWith(w) || (w.length > 3 && w.endsWith('s') && part.startsWith(w.slice(0, -1)));
+  if (!words.every((w) => parts.some((p) => starts(p, w)))) return -1;
+  return !words.length || starts(parts[0] || '', words[0]) ? 0 : 1;
+}
+
 // Smart rep/weight helpers
 function getLastPerformance(exId) {
   for (const h of state.workouts) {
@@ -653,6 +662,7 @@ function renderToday() {
   document.getElementById('today-rec-title').textContent = rec.name;
   document.getElementById('today-mode-label').textContent = state.feel === 'push' ? 'Push day · bump weight' : state.feel === 'easy' ? 'Light day · -10% load' : 'Up next';
   document.getElementById('start-rec-btn').textContent = state.activeSession ? 'Resume Workout' : 'Start Workout';
+  document.getElementById('own-workout-btn').hidden = Boolean(state.activeSession);
 
   document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
     const ex = EX_MAP[item.id];
@@ -889,7 +899,7 @@ function renderWorkout() {
   wrap.innerHTML = '';
 
   if (!state.activeSession.exercises.length) {
-    wrap.innerHTML = `<div class="card"><p class="muted">No exercises yet. Tap + Add exercise below.</p></div>`;
+    wrap.innerHTML = `<div class="card"><p class="muted">Nothing here yet. Add your next exercise below.</p></div>`;
     return;
   }
 
@@ -902,7 +912,7 @@ function renderWorkout() {
     const rows = exEntry.sets.map((s, sIdx) => `
       <div class="set-grid${s.done ? ' set-done' : ''}">
         <span class="tabular muted" style="font-weight:600;text-align:center">${sIdx + 1}</span>
-        <input type="number" inputmode="decimal" step="2.5" min="0" value="${fmtWeight(s.w)}" data-ex="${exIdx}" data-set="${sIdx}" data-field="w" class="set-input" aria-label="Weight set ${sIdx + 1}" />
+        <input type="number" inputmode="decimal" step="2.5" min="0" value="${s.w > 0 ? fmtWeight(s.w) : ''}" placeholder="0" data-ex="${exIdx}" data-set="${sIdx}" data-field="w" class="set-input" aria-label="Weight set ${sIdx + 1}" />
         <input type="number" inputmode="numeric" step="1" min="0" value="${s.r}" data-ex="${exIdx}" data-set="${sIdx}" data-field="r" class="set-input" aria-label="Reps set ${sIdx + 1}" />
         <button type="button" data-toggle-done="${exIdx}:${sIdx}" aria-pressed="${s.done}" aria-label="Mark set ${sIdx + 1} complete" class="check-btn">✓</button>
       </div>
@@ -947,6 +957,22 @@ document.getElementById('active-exercises-container').addEventListener('input', 
   else s.r = Math.round(clampNum(inp.value, 0, 500, 0));
   saveActiveSession();
   updateWorkoutMetrics();
+});
+
+// The first weight typed fills the sets below it that are still blank
+document.getElementById('active-exercises-container').addEventListener('change', (e) => {
+  const inp = e.target.closest('.set-input[data-field="w"]');
+  const entry = inp && state.activeSession?.exercises[Number(inp.dataset.ex)];
+  const from = Number(inp?.dataset.set);
+  const w = entry?.sets[from]?.w;
+  if (!(w > 0) || EX_MAP[entry.id]?.equip === 'bw') return;
+  entry.sets.forEach((s, i) => {
+    if (i <= from || s.done || s.w > 0) return;
+    s.w = w;
+    const next = document.querySelector(`.set-input[data-field="w"][data-ex="${inp.dataset.ex}"][data-set="${i}"]`);
+    if (next) next.value = inp.value;
+  });
+  saveActiveSession();
 });
 
 document.getElementById('active-exercises-container').addEventListener('click', (e) => {
@@ -1105,37 +1131,76 @@ async function finishSession() {
 }
 finishBtns.forEach((b) => b.addEventListener('click', finishSession));
 
-// Exercise Picker
+// Exercise Picker. Also starts a workout without a plan: the first pick begins it.
 const pickerDlg = document.getElementById('exercise-picker-dialog');
+const pickerSearch = document.getElementById('picker-search');
 let pickerMuscle = 'All';
-function renderPickerList() {
-  const q = document.getElementById('picker-search').value.trim().toLowerCase();
-  const filtered = EXERCISES.filter((ex) => (pickerMuscle === 'All' || ex.muscle === pickerMuscle) && (!q || ex.name.toLowerCase().includes(q) || ex.muscle.toLowerCase().includes(q)));
-  document.getElementById('picker-list').innerHTML = filtered.length ? filtered.map((ex) => `
-    <button type="button" data-pick-ex="${esc(ex.id)}">
-      <div><strong>${esc(ex.name)}</strong><div class="muted">${esc(ex.muscle)}</div></div>
-      <span style="color:var(--primary);font-weight:600;font-size:12px">+ Add</span>
-    </button>
-  `).join('') : `<p class="muted" style="padding:12px 0;text-align:center">No matching exercises.</p>`;
+
+// Built-in exercises plus any the user typed in themselves, which use their name as the id
+function getAllExercises() {
+  const done = [...new Set(state.workouts.flatMap((h) => (h.type === 'strength' ? h.exercises || [] : []).map((e) => e.id)))].filter((id) => id !== BONUS_REPS.id);
+  const known = done.map((id) => EX_MAP[id] || { id, name: id, muscle: 'Your exercise' });
+  return [...known, ...EXERCISES.filter((ex) => !done.includes(ex.id))];
 }
-document.getElementById('open-exercise-picker').addEventListener('click', () => {
+
+function renderPickerList() {
+  const typed = pickerSearch.value.trim().replace(/\s+/g, ' ');
+  const words = searchWords(typed);
+  // Leaves room for the results above the phone's keyboard
+  document.getElementById('picker-filters').hidden = Boolean(typed);
+  const all = getAllExercises();
+  const list = all
+    .filter((ex) => pickerMuscle === 'All' || ex.muscle === pickerMuscle)
+    .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle}`), ex])
+    .filter(([rank]) => rank >= 0)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, ex]) => ex);
+  const own = typed.length > 1 && !all.some((ex) => ex.name.toLowerCase() === typed.toLowerCase())
+    ? typed[0].toUpperCase() + typed.slice(1) : '';
+  document.getElementById('picker-list').innerHTML = list.map((ex) => `
+    <button type="button" data-pick-ex="${esc(ex.id)}">
+      <span><strong>${esc(ex.name)}</strong><span class="muted">${esc(ex.muscle)}</span></span>
+      <span class="picker-add">+ Add</span>
+    </button>
+  `).join('') + (own ? `
+    <button type="button" data-pick-ex="${esc(own)}">
+      <span><strong>${esc(own)}</strong><span class="muted">Not listed? Add it as your own</span></span>
+      <span class="picker-add">+ Add</span>
+    </button>` : '');
+}
+
+function setPickerMuscle(muscle) {
+  pickerMuscle = muscle;
+  document.querySelectorAll('[data-pf]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pf === muscle)));
+  renderPickerList();
+}
+
+function openExercisePicker() {
+  document.getElementById('picker-title').textContent = state.activeSession ? 'Add exercise' : 'What are you doing first?';
+  pickerSearch.value = '';
+  pickerMuscle = 'All';
   document.getElementById('picker-filters').innerHTML = ['All', ...MUSCLES].map((m) => `<button type="button" data-pf="${esc(m)}" aria-pressed="${m === pickerMuscle}" class="filter-chip">${esc(m)}</button>`).join('');
   renderPickerList();
   pickerDlg.showModal();
-});
+  document.getElementById('picker-list').scrollTop = 0;
+}
+document.getElementById('open-exercise-picker').addEventListener('click', openExercisePicker);
+document.querySelectorAll('[data-own-workout]').forEach((b) => b.addEventListener('click', openExercisePicker));
 document.getElementById('picker-filters').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pf]');
   if (!b) return;
-  pickerMuscle = b.dataset.pf;
-  document.querySelectorAll('[data-pf]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pf === pickerMuscle)));
-  renderPickerList();
+  setPickerMuscle(b.dataset.pf);
 });
-document.getElementById('picker-search').addEventListener('input', renderPickerList);
+// Typing searches every muscle group
+pickerSearch.addEventListener('input', () => setPickerMuscle('All'));
 document.getElementById('picker-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pick-ex]');
-  if (!b || !state.activeSession) return;
-  const t = getTarget(b.dataset.pickEx, 8);
-  state.activeSession.exercises.push({ id: b.dataset.pickEx, sets: Array.from({ length: 3 }, () => ({ w: t.w, r: t.r, plan: t.r, done: false })) });
+  if (!b) return;
+  const id = b.dataset.pickEx;
+  // Only suggest a weight the user has lifted before
+  const t = getLastPerformance(id) ? getTarget(id, 8) : { w: 0, r: 8 };
+  if (!state.activeSession) startSession({ name: 'My workout' });
+  state.activeSession.exercises.push({ id, sets: Array.from({ length: 3 }, () => ({ w: t.w, r: t.r, plan: t.r, done: false })) });
   saveActiveSession();
   pickerDlg.close();
   renderWorkout();
@@ -1242,8 +1307,8 @@ document.getElementById('plans-groups').addEventListener('click', async (e) => {
 
 const routineDlg = document.getElementById('routine-dialog');
 document.getElementById('open-routine-builder').addEventListener('click', () => {
-  document.getElementById('routine-ex-checklist').innerHTML = EXERCISES.map((ex) => `
-    <label class="check-item"><input type="checkbox" value="${ex.id}" /> <span>${esc(ex.name)}</span></label>
+  document.getElementById('routine-ex-checklist').innerHTML = getAllExercises().map((ex) => `
+    <label class="check-item"><input type="checkbox" value="${esc(ex.id)}" /> <span>${esc(ex.name)}</span></label>
   `).join('');
   document.getElementById('routine-name-input').value = '';
   routineDlg.showModal();
@@ -1450,7 +1515,7 @@ let pickedFood = null;
 const foodFields = { calories: 'meal-cal', protein: 'meal-p', carbs: 'meal-c', fat: 'meal-f' };
 
 function findFoods(text) {
-  const words = text.toLowerCase().split(/[^a-z0-9%]+/).filter(Boolean);
+  const words = searchWords(text);
   if (words.join('').length < 2) return [];
   const mine = new Map();
   [...state.nutritionLogs]
@@ -1459,11 +1524,7 @@ function findFoods(text) {
       const key = String(m.label || '').toLowerCase();
       if (key && !mine.has(key)) mine.set(key, { name: String(m.label), serving: 'You logged this before', mine: true, calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat });
     });
-  const rank = (f) => {
-    const parts = `${f.name} ${f.also || ''}`.toLowerCase().split(/[^a-z0-9%]+/);
-    if (!words.every((w) => parts.some((p) => p.startsWith(w)))) return -1;
-    return parts[0].startsWith(words[0]) ? 0 : 1;
-  };
+  const rank = (f) => searchRank(words, `${f.name} ${f.also || ''}`);
   const top = (list, max) => list.map((f) => [rank(f), f]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0]).slice(0, max).map(([, f]) => f);
   return [...top([...mine.values()], 2), ...top(FOODS, 8)];
 }
