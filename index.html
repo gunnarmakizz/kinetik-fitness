@@ -225,7 +225,10 @@
         <div class="card stack-sm">
           <h3>Log food</h3>
           <form id="meal-form" class="food-form meal-form">
-            <input id="meal-label" type="text" required maxlength="80" autocomplete="off" placeholder="Search or type a food" aria-label="Food name" class="input meal-name-input" />
+            <div class="meal-name">
+              <input id="meal-label" type="text" required maxlength="80" autocomplete="off" placeholder="Search or type a food" aria-label="Food name" class="input" />
+              <button id="meal-clear" type="button" class="btn btn-ghost" hidden>Clear</button>
+            </div>
             <div id="food-matches" class="food-matches" hidden></div>
             <div id="serving-row" class="serving-row" hidden>
               <span><span class="muted">Serving</span><strong id="serving-size"></strong></span>

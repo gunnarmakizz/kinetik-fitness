@@ -1499,17 +1499,31 @@ function servingLabel() {
   return ` (${times}${pickedFood.serving})`;
 }
 
-function clearPickedFood() {
+const mealForm = document.getElementById('meal-form');
+function updateMealClear() {
+  document.getElementById('meal-clear').hidden = ![...mealForm.querySelectorAll('input')].some((i) => i.value);
+}
+
+function resetMealForm() {
+  mealForm.reset();
   pickedFood = null;
   renderFoodMatches([]);
   renderServing();
+  updateMealClear();
 }
 
+document.getElementById('meal-clear').addEventListener('click', () => {
+  resetMealForm();
+  document.getElementById('meal-label').focus();
+});
 document.getElementById('meal-label').addEventListener('input', (e) => {
+  // The numbers belong to the picked food, so they go when its name changes
+  if (pickedFood) Object.values(foodFields).forEach((id) => { document.getElementById(id).value = ''; });
   pickedFood = null;
   renderServing();
   renderFoodMatches(findFoods(e.target.value));
 });
+mealForm.addEventListener('input', updateMealClear);
 document.getElementById('food-matches').addEventListener('click', (e) => {
   const b = e.target.closest('[data-food]');
   const food = b && foodMatches[Number(b.dataset.food)];
@@ -1518,6 +1532,7 @@ document.getElementById('food-matches').addEventListener('click', (e) => {
   document.getElementById('meal-label').value = food.name;
   renderFoodMatches([]);
   renderServing();
+  updateMealClear();
   document.getElementById('serving-more').focus();
 });
 [['serving-less', -0.5], ['serving-more', 0.5]].forEach(([id, step]) => document.getElementById(id).addEventListener('click', () => {
@@ -1542,7 +1557,7 @@ document.getElementById('meal-form').addEventListener('submit', async (e) => {
   });
   btn.disabled = false;
   // Keep the next food if it was typed while this one was still saving
-  if (ok && document.getElementById('meal-label').value === typed) { form.reset(); clearPickedFood(); }
+  if (ok && document.getElementById('meal-label').value === typed) resetMealForm();
 });
 document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
   b.disabled = true;

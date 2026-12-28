@@ -351,6 +351,8 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 
 .food-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .span-2 { grid-column: span 2 / span 2; }
+.meal-name { display: flex; gap: 8px; }
+.meal-name .input { flex: 1; min-width: 0; }
 .food-match {
   width: 100%; min-height: 48px; padding: 8px 11px; border: none; border-top: 1px solid var(--border);
   background: transparent; color: var(--foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
@@ -367,7 +369,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .serving-stepper output { min-width: 32px; text-align: center; font-size: 16px; font-weight: 700; }
 .meal-form .food-matches,
 .meal-form .serving-row,
-.meal-form .meal-name-input,
+.meal-form .meal-name,
 .meal-form .meal-submit-btn { grid-column: 1 / -1; }
 @media (min-width: 560px) {
   .meal-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
