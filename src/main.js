@@ -63,6 +63,7 @@ window.addEventListener('appinstalled', () => {
 });
 if (installBtn && !isStandalone && isIOS) installBtn.hidden = false;
 installBtn?.addEventListener('click', async () => {
+  settingsDlg.close();
   if (deferredInstallPrompt) {
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice;
@@ -415,15 +416,27 @@ async function addEntry(col, data, savedMsg) {
   save.then(() => showToast(savedMsg), (err) => reportWriteError(err, OperationType.CREATE, col));
 }
 
-// Theme toggle
-document.getElementById('theme-toggle').addEventListener('click', () => {
-  const root = document.documentElement;
-  const isDark = root.getAttribute('data-theme') === 'dark' ||
-    (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const next = isDark ? 'light' : 'dark';
-  root.setAttribute('data-theme', next);
-  try { localStorage.setItem('kinetik.theme.v1', next); } catch {}
+// Settings
+const settingsDlg = document.getElementById('settings-dialog');
+function renderSettings() {
+  const theme = document.documentElement.dataset.theme || 'auto';
+  document.querySelectorAll('[data-set-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setTheme === theme)));
+  document.querySelectorAll('[data-unit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === state.unit)));
+}
+document.getElementById('settings-btn').addEventListener('click', () => {
+  renderSettings();
+  settingsDlg.showModal();
 });
+document.querySelectorAll('[data-set-theme]').forEach((b) => b.addEventListener('click', () => {
+  const theme = b.dataset.setTheme;
+  if (theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  try {
+    if (theme === 'auto') localStorage.removeItem('kinetik.theme.v1');
+    else localStorage.setItem('kinetik.theme.v1', theme);
+  } catch {}
+  renderSettings();
+}));
 
 // Auth & Firestore sync
 function clearListeners() {
@@ -584,15 +597,14 @@ document.querySelectorAll('[data-goto-tab]').forEach((b) => {
   b.addEventListener('click', () => switchTab(b.dataset.gotoTab));
 });
 
-// Unit toggle
-document.getElementById('unit-toggle').addEventListener('click', () => {
-  state.unit = state.unit === 'lb' ? 'kg' : 'lb';
-  document.getElementById('unit-label').textContent = state.unit;
+// Weight units
+document.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.unit === state.unit) return;
+  state.unit = b.dataset.unit;
   document.querySelectorAll('.unit-txt').forEach((el) => { el.textContent = state.unit; });
   persistSettings();
   renderAll();
-  showToast(`Units: ${state.unit}`);
-});
+}));
 
 // Search shared by foods and exercises: every typed word has to start a word in the text
 const searchWords = (text) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(Boolean);
@@ -653,7 +665,7 @@ function getFilteredRoutines() {
 
 // ============== TODAY ==============
 function renderToday() {
-  document.getElementById('unit-label').textContent = state.unit;
+  renderSettings();
   document.getElementById('weekly-goal-select').value = String(state.weeklyGoal);
 
   const options = getFilteredRoutines();

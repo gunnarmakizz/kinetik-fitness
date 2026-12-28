@@ -37,9 +37,9 @@
       </div>
 
       <div class="header-actions">
-        <button id="install-app-btn" type="button" class="btn btn-secondary btn-xs" hidden>Install</button>
-        <button id="unit-toggle" type="button" class="btn btn-ghost btn-xs" aria-label="Toggle weight units"><strong id="unit-label">lb</strong></button>
-        <button id="theme-toggle" type="button" class="btn btn-ghost btn-xs" aria-label="Toggle theme">Theme</button>
+        <button id="settings-btn" type="button" class="btn btn-ghost btn-xs" aria-label="Settings" aria-haspopup="dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
         <button id="auth-btn" type="button" class="btn btn-ghost btn-xs">Sign in</button>
       </div>
     </header>
@@ -371,6 +371,31 @@
   </dialog>
 
   <!-- Plate Calculator -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h1 id="settings-title">Settings</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="field-group">
+        <span id="units-label" class="field-label">Weight units</span>
+        <div class="seg-group" role="group" aria-labelledby="units-label">
+          <button type="button" data-unit="lb" aria-pressed="true" class="seg-btn">Pounds</button>
+          <button type="button" data-unit="kg" aria-pressed="false" class="seg-btn">Kilograms</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <span id="appearance-label" class="field-label">Appearance</span>
+        <div class="seg-group" role="group" aria-labelledby="appearance-label">
+          <button type="button" data-set-theme="auto" aria-pressed="true" class="seg-btn">Same as phone</button>
+          <button type="button" data-set-theme="light" aria-pressed="false" class="seg-btn">Light</button>
+          <button type="button" data-set-theme="dark" aria-pressed="false" class="seg-btn">Dark</button>
+        </div>
+      </div>
+      <button id="install-app-btn" type="button" class="btn btn-primary full" hidden>Install Kinetik</button>
+    </div>
+  </dialog>
+
   <dialog id="plate-calc-dialog" closedby="any" aria-labelledby="plate-title">
     <div class="dialog-head">
       <div>
