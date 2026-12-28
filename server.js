@@ -13,6 +13,12 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'kinetik-fitness' });
 });
 
+// The mobile app keeps its own address inside its window, so it links here (via the run.app address)
+// to open the real browser
+app.get('/open', (_req, res) => {
+  res.redirect(302, 'https://kinetik-app.cloud.run/');
+});
+
 // Serve built PWA static files with sensible caching
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir, {

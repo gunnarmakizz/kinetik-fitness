@@ -54,26 +54,44 @@ export function showPopupFallback() {
   }
 }
 
+// Google refuses sign-in inside embedded app windows, and there its page would replace Kinetik with no way back
+function isEmbeddedApp() {
+  return window.Capacitor?.isNativePlatform?.() === true || /; wv\)/.test(navigator.userAgent);
+}
+
 export async function signInWithGoogle() {
   if (normalizeLocalhostRedirect()) return null;
-  const provider = new GoogleAuthProvider();
+  const embedded = isEmbeddedApp();
+  const dialog = document.getElementById('signin-dialog');
+  document.getElementById('signin-embedded').hidden = !embedded;
+  document.getElementById('signin-waiting').hidden = embedded;
+  document.getElementById('signin-close').textContent = embedded ? 'Not now' : 'Cancel';
+
+  // Closing the dialog always gives control back to the user
+  const closed = new Promise((_, reject) => {
+    dialog.addEventListener('close', () => {
+      reject(Object.assign(new Error('Sign-in cancelled'), { code: 'auth/cancelled-by-user' }));
+    }, { once: true });
+  });
+  if (!dialog.open) dialog.showModal();
+  if (embedded) return closed;
+
   try {
-    const result = await signInWithPopup(auth, provider);
-    const banner = document.getElementById('popup-fallback-banner');
-    if (banner) banner.hidden = true;
+    const result = await Promise.race([signInWithPopup(auth, new GoogleAuthProvider()), closed]);
+    document.getElementById('popup-fallback-banner').hidden = true;
     return result.user;
   } catch (err) {
     const code = err?.code || '';
     if (
       window.self !== window.top ||
       code === 'auth/popup-blocked' ||
-      code === 'auth/popup-closed-by-user' ||
-      code === 'auth/cancelled-popup-request' ||
       code === 'auth/unauthorized-domain'
     ) {
       showPopupFallback();
     }
     throw err;
+  } finally {
+    dialog.close();
   }
 }
 
