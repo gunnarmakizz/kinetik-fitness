@@ -481,14 +481,63 @@ test('build, reorder, edit, delete and restore a plan', async ({ page, app }) =>
   await expect.poll(async () => (await plans())[0]).toEqual(edited);
 });
 
-test('cardio logs from its sheet and can be undone', async ({ page, app }) => {
+test('cardio logs with a time, without one, and can be undone', async ({ page, app }) => {
   const uid = await app.signIn(person('cardio'));
+  const log = async (name, minutes) => {
+    await app.tab('today');
+    await page.click('#open-cardio');
+    await expect(page.locator('#cardio-minutes')).toHaveValue('');
+    await page.click(`[data-cardio=${name}]`);
+    await page.fill('#cardio-minutes', minutes);
+    await page.click('#cardio-save');
+  };
   await page.click('#open-cardio');
-  await page.click('[data-cardio=Walk]');
-  await expect(page.locator('#toast')).toContainText('Logged Walk');
-  expect((await saved('workouts', uid)).length).toBe(1);
+  await expect(page.locator('#cardio-save')).toHaveText('Log run');
+  const half = page.locator('[data-minutes="30"]');
+  await half.click();
+  await expect(page.locator('#cardio-minutes')).toHaveValue('30');
+  await expect(half).toHaveAttribute('aria-pressed', 'true');
+  await half.click();
+  await expect(page.locator('#cardio-minutes')).toHaveValue('');
+  await half.click();
+  await page.click('#cardio-save');
+  await expect(page.locator('#toast')).toContainText('Logged Run, 30 minutes');
+  const all = () => saved('workouts', uid);
+  expect((await all()).map((w) => [w.name, w.durationSec, w.type])).toEqual([['Run', 1800, 'cardio']]);
   await page.click('#toast button');
-  await expect.poll(async () => (await saved('workouts', uid)).length).toBe(0);
+  await expect.poll(async () => (await all()).length).toBe(0);
+
+  await log('Walk', '');
+  await expect(page.locator('#toast')).toContainText('Logged Walk');
+  await log('Bike', '61');
+  await expect(page.locator('#toast')).toContainText('Logged Bike, 1 hour 1 minute');
+  // More than a day is not accepted
+  await log('Stretch', '1441');
+  await expect(page.locator('#cardio-dialog')).toBeVisible();
+  expect((await all()).length).toBe(2);
+  await page.keyboard.press('Escape');
+
+  await app.tab('progress');
+  await expect(page.locator('[data-past]').nth(0)).toContainText('1 hour 1 minute');
+  await expect(page.locator('[data-past]').nth(1)).toContainText('· Cardio');
+  await page.locator('[data-past]').first().click();
+  await expect(page.locator('#past-date')).toContainText('· 1 hour 1 minute');
+  await page.keyboard.press('Escape');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-csv-btn')]);
+  const { readFileSync } = await import('node:fs');
+  const csv = readFileSync(await file.path(), 'utf8');
+  expect(csv).toMatch(/,Bike,cardio,,0,0,61/);
+  expect(csv).toMatch(/,Walk,cardio,,0,0,(\n|$)/);
+});
+
+test('a guest who logs cardio keeps the time if they close sign-in', async ({ page, app }) => {
+  await page.click('#open-cardio');
+  await page.fill('#cardio-minutes', '25');
+  await page.click('#cardio-save');
+  await expect(page.locator('#signin-dialog')).toBeVisible();
+  await page.click('#signin-close');
+  await page.click('#open-cardio');
+  await expect(page.locator('#cardio-minutes')).toHaveValue('25');
 });
 
 test('Show me acts out the exercise and can be paused', async ({ page, app }) => {

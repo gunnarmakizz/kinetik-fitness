@@ -446,12 +446,28 @@
       <h1 id="cardio-title">Log cardio</h1>
       <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
     </div>
-    <div class="dialog-body cardio-grid">
-      <button type="button" data-cardio="Run" class="btn btn-ghost">Run</button>
-      <button type="button" data-cardio="Walk" class="btn btn-ghost">Walk</button>
-      <button type="button" data-cardio="Bike" class="btn btn-ghost">Bike</button>
-      <button type="button" data-cardio="Stretch" class="btn btn-ghost">Stretch</button>
-    </div>
+    <form id="cardio-form" class="plan-form" autocomplete="off">
+      <div class="dialog-body stack">
+        <div class="cardio-grid" role="group" aria-label="Activity">
+          <button type="button" data-cardio="Run" aria-pressed="true" class="btn btn-ghost">Run</button>
+          <button type="button" data-cardio="Walk" aria-pressed="false" class="btn btn-ghost">Walk</button>
+          <button type="button" data-cardio="Bike" aria-pressed="false" class="btn btn-ghost">Bike</button>
+          <button type="button" data-cardio="Stretch" aria-pressed="false" class="btn btn-ghost">Stretch</button>
+        </div>
+        <label class="field-group">
+          <span class="field-label">How long? (minutes)</span>
+          <input id="cardio-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" placeholder="Leave empty to skip" class="input" />
+        </label>
+        <div class="cardio-times" role="group" aria-label="Common times in minutes">
+          <button type="button" data-minutes="10" aria-pressed="false" class="btn btn-ghost">10</button>
+          <button type="button" data-minutes="20" aria-pressed="false" class="btn btn-ghost">20</button>
+          <button type="button" data-minutes="30" aria-pressed="false" class="btn btn-ghost">30</button>
+          <button type="button" data-minutes="45" aria-pressed="false" class="btn btn-ghost">45</button>
+          <button type="button" data-minutes="60" aria-pressed="false" class="btn btn-ghost">60</button>
+        </div>
+      </div>
+      <div class="sheet-foot"><button id="cardio-save" type="submit" class="btn btn-primary full">Log run</button></div>
+    </form>
   </dialog>
 
   <!-- Past workout -->

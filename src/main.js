@@ -962,26 +962,47 @@ document.getElementById('start-rec-btn').addEventListener('click', () => {
 });
 
 const cardioDlg = document.getElementById('cardio-dialog');
-document.getElementById('open-cardio').addEventListener('click', () => cardioDlg.showModal());
-document.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', async () => {
+const cardioMinutes = document.getElementById('cardio-minutes');
+let cardioName = 'Run';
+function renderCardio() {
+  document.querySelectorAll('[data-cardio]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cardio === cardioName)));
+  document.querySelectorAll('[data-minutes]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.minutes === cardioMinutes.value)));
+  document.getElementById('cardio-save').textContent = `Log ${cardioName.toLowerCase()}`;
+}
+document.getElementById('open-cardio').addEventListener('click', () => {
+  renderCardio();
+  cardioDlg.showModal();
+});
+document.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', () => {
+  cardioName = b.dataset.cardio;
+  renderCardio();
+}));
+// Tapping the chosen time again clears it
+document.querySelectorAll('[data-minutes]').forEach((b) => b.addEventListener('click', () => {
+  cardioMinutes.value = cardioMinutes.value === b.dataset.minutes ? '' : b.dataset.minutes;
+  renderCardio();
+}));
+cardioMinutes.addEventListener('input', renderCardio);
+document.getElementById('cardio-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = cardioName;
+  const durationSec = Math.round(Number(cardioMinutes.value) || 0) * 60;
+  const date = new Date().toISOString();
   cardioDlg.close();
-  b.disabled = true;
+  const save = document.getElementById('cardio-save');
+  save.disabled = true;
   try {
     const user = await requireAuthUser();
-    await addEntry('workouts', {
-      ownerId: user.uid,
-      name: b.dataset.cardio,
-      date: new Date().toISOString(),
-      durationSec: 0,
-      type: 'cardio',
-      exercises: []
-    }, `Logged ${b.dataset.cardio}`, true);
+    // Kept until here, so closing the sign-in window does not lose the time
+    cardioMinutes.value = '';
+    await addEntry('workouts', { ownerId: user.uid, name, date, durationSec, type: 'cardio', exercises: [] },
+      `Logged ${name}${durationSec ? `, ${fmtMinutes(durationSec)}` : ''}`, true);
   } catch (err) {
     reportWriteError(err, OperationType.CREATE, 'workouts');
   } finally {
-    b.disabled = false;
+    save.disabled = false;
   }
-}));
+});
 
 // ============== WORKOUT (REP-FIRST, ZERO TIMERS) ==============
 function startSession(routine) {
@@ -1967,6 +1988,12 @@ document.getElementById('target-form').addEventListener('submit', async (e) => {
 });
 
 // ============== PROGRESS ==============
+// Seconds as words, such as "30 minutes" or "1 hour 15 minutes"
+function fmtMinutes(sec) {
+  const total = Math.round((Number(sec) || 0) / 60);
+  const part = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+  return [part(Math.floor(total / 60), 'hour'), part(total % 60, 'minute')].filter(Boolean).join(' ');
+}
 function renderProgress() {
   const sHist = state.workouts.filter((h) => h.type === 'strength');
   const vol = sHist
@@ -1988,7 +2015,7 @@ function renderProgress() {
   document.getElementById('history-list').innerHTML = state.workouts.length ? state.workouts.slice(0, 15).map((h) => {
     const d = fmtShortDate(h.date);
     const n = (h.exercises || []).length;
-    const summary = h.type === 'strength' ? `${n} ${n === 1 ? 'exercise' : 'exercises'}` : 'Cardio';
+    const summary = h.type === 'strength' ? `${n} ${n === 1 ? 'exercise' : 'exercises'}` : fmtMinutes(h.durationSec) || 'Cardio';
     return `<button type="button" data-past="${esc(h.docId)}" class="history-row-btn">
       <span><strong>${esc(h.name)}</strong><span class="muted tabular">${esc(d)} · ${summary}</span></span>
       <span class="chevron" aria-hidden="true">›</span>
@@ -2047,7 +2074,8 @@ document.getElementById('history-list').addEventListener('click', (e) => {
   pastWorkout = id && state.workouts.find((h) => h.docId === id);
   if (!pastWorkout) return;
   document.getElementById('past-title').textContent = pastWorkout.name;
-  document.getElementById('past-date').textContent = new Date(pastWorkout.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  document.getElementById('past-date').textContent = new Date(pastWorkout.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
+    + (pastWorkout.type === 'cardio' && fmtMinutes(pastWorkout.durationSec) ? ` · ${fmtMinutes(pastWorkout.durationSec)}` : '');
   const list = document.getElementById('past-list');
   list.innerHTML = (pastWorkout.exercises || []).map((x) => `
     <div><span><strong>${esc(EX_MAP[x.id]?.name || x.id)}</strong><span class="muted tabular">${fmtSets(x.sets || [], state.unit)}</span></span></div>`).join('');
@@ -2119,16 +2147,16 @@ window.addEventListener('resize', () => {
 
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   if (!state.workouts.length) { showToast('No workouts to export'); return; }
-  const rows = ['date,workout,type,exercise,weight_lb,reps'];
+  const rows = ['date,workout,type,exercise,weight_lb,reps,minutes'];
   for (const h of state.workouts) {
     // The day and time on this phone, not universal time
     const when = `${dayKey(h.date)} ${new Date(h.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     if (h.type === 'cardio') {
-      rows.push([when, h.name, 'cardio', '', 0, 0].map(csvCell).join(','));
+      rows.push([when, h.name, 'cardio', '', 0, 0, Math.round((Number(h.durationSec) || 0) / 60) || ''].map(csvCell).join(','));
     } else {
       for (const e of h.exercises || []) {
         for (const s of e.sets || []) {
-          rows.push([when, h.name, 'strength', EX_MAP[e.id]?.name || e.id, Number(s.w) || 0, Number(s.r) || 0].map(csvCell).join(','));
+          rows.push([when, h.name, 'strength', EX_MAP[e.id]?.name || e.id, Number(s.w) || 0, Number(s.r) || 0, ''].map(csvCell).join(','));
         }
       }
     }
