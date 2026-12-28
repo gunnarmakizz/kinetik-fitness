@@ -23,7 +23,8 @@ import {
   onAuthStateChanged,
   normalizeLocalhostRedirect
 } from './firebase.js';
-import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES } from './data.js';
+import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
+import { FOODS } from './foods.js';
 
 normalizeLocalhostRedirect();
 
@@ -329,7 +330,7 @@ const state = {
   weeklyGoal: 4,
   equip: 'gym',
   feel: normalizeFeel(loadCheckIns()[dayKey()]), // easy | normal | push
-  planCategory: 'All',
+  planGoal: 'all',
   recIndex: 0,
   customRoutines: [],
   workouts: [],
@@ -960,7 +961,7 @@ document.getElementById('active-exercises-container').addEventListener('click', 
     if (s.done) {
       const prevBest = getBestE1RM(ex.id);
       const nowEst = epley(s.w, s.r);
-      if (nowEst > prevBest && prevBest > 0) showToast(`New PR! ${fmtWeight(nowEst)} ${state.unit} est. 1RM`);
+      if (nowEst > prevBest && prevBest > 0) showToast(`New best! About ${fmtWeight(nowEst)} ${state.unit} for one rep`);
     }
     saveActiveSession();
     renderWorkout();
@@ -1091,7 +1092,7 @@ async function finishSession() {
       <div class="card kpi"><span class="muted">Volume</span><strong class="tabular">${Math.round(fmtWeight(totalVol)).toLocaleString()} ${state.unit}</strong></div>
     `;
     document.getElementById('summary-prs').innerHTML = newPrs.length
-      ? newPrs.map((p) => `<div class="badge" style="width:100%;justify-content:space-between;padding:8px 12px"><span>PR · ${esc(p.name)}</span><strong>${p.val}</strong></div>`).join('')
+      ? newPrs.map((p) => `<div class="badge" style="width:100%;justify-content:space-between;padding:8px 12px"><span>New best · ${esc(p.name)}</span><strong>${p.val}</strong></div>`).join('')
       : '';
     const dlg = document.getElementById('summary-dialog');
     dlg.showModal();
@@ -1173,44 +1174,55 @@ document.getElementById('plate-target-input').addEventListener('input', renderPl
 document.getElementById('plate-bar-input').addEventListener('input', renderPlateMath);
 
 // ============== PLANS ==============
-const PLAN_CATEGORIES = ['All', 'Custom', 'PPL', '5/3/1', 'GZCLP', 'Marathon', 'Home'];
+const EQUIP_LABELS = { gym: 'Gym', db: 'Dumbbells', bw: 'Bodyweight' };
+const planCard = (r) => `
+  <div class="card plan-card">
+    <div class="stack-sm">
+      <div class="row-between">
+        <h4>${esc(r.name)}</h4>
+        <span class="badge">${EQUIP_LABELS[r.equip] || 'Gym'}</span>
+      </div>
+      <ul class="plan-list">
+        ${(Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${Number(it.sets) || 0}×${Number(it.reps) || 0}</span></li>`).join('')}
+      </ul>
+    </div>
+    <div class="row-between" style="border-top:1px solid var(--border);padding-top:10px">
+      ${r.isCustom ? `<button type="button" data-del-routine="${esc(r.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Delete</button>` : '<span></span>'}
+      <button type="button" data-start-routine="${esc(r.id)}" class="btn btn-primary btn-sm">Start</button>
+    </div>
+  </div>`;
+
 function renderPlans() {
-  document.getElementById('plans-filter-row').innerHTML = PLAN_CATEGORIES.map((c) => `
-    <button type="button" data-plan-cat="${c}" aria-pressed="${c === state.planCategory}" class="filter-chip">${c}</button>
+  const chips = [{ id: 'all', name: 'All' }, ...PLAN_GOALS, { id: 'mine', name: 'My plans' }];
+  document.getElementById('plans-filter-row').innerHTML = chips.map((c) => `
+    <button type="button" data-plan-goal="${c.id}" aria-pressed="${c.id === state.planGoal}" class="filter-chip">${c.name}</button>
   `).join('');
 
-  const list = getAllRoutines().filter((r) => {
-    if (state.planCategory === 'All') return true;
-    if (state.planCategory === 'Custom') return Boolean(r.isCustom);
-    return r.category === state.planCategory;
-  });
+  const all = getAllRoutines();
+  const mine = { id: 'mine', name: 'My plans', about: 'Plans you made.', plans: all.filter((r) => r.isCustom) };
+  const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id) }))]
+    .filter((g) => (state.planGoal === 'all' ? g.plans.length : g.id === state.planGoal));
 
-  document.getElementById('plans-grid').innerHTML = list.length ? list.map((r) => `
-    <div class="card plan-card">
-      <div class="stack-sm">
-        <div class="row-between">
-          <h3>${esc(r.name)}</h3>
-          <span class="badge">${r.isCustom ? 'Custom' : esc(r.tag || 'Plan')}</span>
-        </div>
-        <ul class="plan-list">
-          ${(Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${Number(it.sets) || 0}×${Number(it.reps) || 0}</span></li>`).join('')}
-        </ul>
+  document.getElementById('plans-groups').innerHTML = groups.map((g) => `
+    <section class="stack-sm" aria-labelledby="plan-goal-${g.id}">
+      <div>
+        <h3 id="plan-goal-${g.id}" class="title-md">${g.name}</h3>
+        <p class="muted">${g.about}</p>
       </div>
-      <div class="row-between" style="border-top:1px solid var(--border);padding-top:10px">
-        ${r.isCustom ? `<button type="button" data-del-routine="${esc(r.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Delete</button>` : '<span></span>'}
-        <button type="button" data-start-routine="${esc(r.id)}" class="btn btn-primary btn-sm">Start</button>
+      <div class="grid grid-2">
+        ${g.plans.map(planCard).join('') || '<div class="card"><p class="muted">Tap “+ New routine” to make your first one.</p></div>'}
       </div>
-    </div>
-  `).join('') : `<div class="card"><p class="muted">No routines here yet.</p></div>`;
+    </section>
+  `).join('');
 }
 
 document.getElementById('plans-filter-row').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-plan-cat]');
+  const b = e.target.closest('[data-plan-goal]');
   if (!b) return;
-  state.planCategory = b.dataset.planCat;
+  state.planGoal = b.dataset.planGoal;
   renderPlans();
 });
-document.getElementById('plans-grid').addEventListener('click', async (e) => {
+document.getElementById('plans-groups').addEventListener('click', async (e) => {
   const sBtn = e.target.closest('[data-start-routine]');
   if (sBtn) {
     const r = getAllRoutines().find((x) => x.id === sBtn.dataset.startRoutine);
@@ -1380,7 +1392,7 @@ function renderFood() {
     <div>
       <div>
         <strong>${esc(m.label)}</strong>
-        <div class="muted tabular">${mCal} cal · ${mPro}g P · ${mCarb}g C · ${mFat}g F</div>
+        <div class="muted tabular">${mCal} cal · ${mPro}g protein · ${mCarb}g carbs · ${mFat}g fat</div>
       </div>
       <button type="button" data-del-meal="${esc(m.docId)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
     </div>`;
@@ -1433,21 +1445,104 @@ async function saveMeal(entry) {
   }
 }
 
+// Food search: picking a result fills the form with one serving, and −/+ scales it
+let pickedFood = null;
+const foodFields = { calories: 'meal-cal', protein: 'meal-p', carbs: 'meal-c', fat: 'meal-f' };
+
+function findFoods(text) {
+  const words = text.toLowerCase().split(/[^a-z0-9%]+/).filter(Boolean);
+  if (words.join('').length < 2) return [];
+  const mine = new Map();
+  [...state.nutritionLogs]
+    .sort((a, b) => String(b.createdAt || b.day).localeCompare(String(a.createdAt || a.day)))
+    .forEach((m) => {
+      const key = String(m.label || '').toLowerCase();
+      if (key && !mine.has(key)) mine.set(key, { name: String(m.label), serving: 'You logged this before', mine: true, calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat });
+    });
+  const rank = (f) => {
+    const parts = `${f.name} ${f.also || ''}`.toLowerCase().split(/[^a-z0-9%]+/);
+    if (!words.every((w) => parts.some((p) => p.startsWith(w)))) return -1;
+    return parts[0].startsWith(words[0]) ? 0 : 1;
+  };
+  const top = (list, max) => list.map((f) => [rank(f), f]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0]).slice(0, max).map(([, f]) => f);
+  return [...top([...mine.values()], 2), ...top(FOODS, 8)];
+}
+
+let foodMatches = [];
+function renderFoodMatches(list) {
+  foodMatches = list;
+  const el = document.getElementById('food-matches');
+  el.hidden = !list.length;
+  el.innerHTML = list.map((f, i) => `
+    <button type="button" data-food="${i}" class="food-match">
+      <span><strong>${esc(f.name)}</strong><span class="muted">${esc(f.serving)}</span></span>
+      <span class="muted tabular">${Math.round(clampNum(f.calories, 0, 15000, 0))} cal · ${Math.round(clampNum(f.protein, 0, 1000, 0))}g protein</span>
+    </button>`).join('');
+}
+
+function renderServing() {
+  document.getElementById('serving-row').hidden = !pickedFood;
+  if (!pickedFood) return;
+  document.getElementById('serving-size').textContent = pickedFood.serving;
+  document.getElementById('serving-count').textContent = pickedFood.count;
+  document.getElementById('serving-less').disabled = pickedFood.count <= 0.5;
+  document.getElementById('serving-more').disabled = pickedFood.count >= 20;
+  Object.entries(foodFields).forEach(([key, id]) => {
+    document.getElementById(id).value = Math.round(clampNum(pickedFood[key], 0, 15000, 0) * pickedFood.count);
+  });
+}
+
+function servingLabel() {
+  if (!pickedFood) return '';
+  const times = pickedFood.count === 1 ? '' : `${pickedFood.count} × `;
+  if (pickedFood.mine) return times && ` × ${pickedFood.count}`;
+  return ` (${times}${pickedFood.serving})`;
+}
+
+function clearPickedFood() {
+  pickedFood = null;
+  renderFoodMatches([]);
+  renderServing();
+}
+
+document.getElementById('meal-label').addEventListener('input', (e) => {
+  pickedFood = null;
+  renderServing();
+  renderFoodMatches(findFoods(e.target.value));
+});
+document.getElementById('food-matches').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-food]');
+  const food = b && foodMatches[Number(b.dataset.food)];
+  if (!food) return;
+  pickedFood = { ...food, count: 1 };
+  document.getElementById('meal-label').value = food.name;
+  renderFoodMatches([]);
+  renderServing();
+  document.getElementById('serving-more').focus();
+});
+[['serving-less', -0.5], ['serving-more', 0.5]].forEach(([id, step]) => document.getElementById(id).addEventListener('click', () => {
+  if (!pickedFood) return;
+  pickedFood.count = Math.min(20, Math.max(0.5, pickedFood.count + step));
+  renderServing();
+}));
+
 document.getElementById('meal-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
   const btn = form.querySelector('[type="submit"]');
   if (btn.disabled) return;
   btn.disabled = true;
+  const typed = document.getElementById('meal-label').value;
   const ok = await saveMeal({
-    label: document.getElementById('meal-label').value,
+    label: document.getElementById('meal-label').value + servingLabel(),
     calories: document.getElementById('meal-cal').value,
     protein: document.getElementById('meal-p').value,
     carbs: document.getElementById('meal-c')?.value,
     fat: document.getElementById('meal-f')?.value
   });
   btn.disabled = false;
-  if (ok) form.reset();
+  // Keep the next food if it was typed while this one was still saving
+  if (ok && document.getElementById('meal-label').value === typed) { form.reset(); clearPickedFood(); }
 });
 document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
   b.disabled = true;
@@ -1598,7 +1693,7 @@ document.getElementById('export-csv-btn').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = url; a.download = 'kinetik-workouts.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('Exported CSV');
+  showToast('Spreadsheet saved');
 });
 
 document.getElementById('delete-account-btn').addEventListener('click', async (ev) => {

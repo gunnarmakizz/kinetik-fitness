@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetik-shell-v15';
+const CACHE_NAME = 'kinetik-shell-v16';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',

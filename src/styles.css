@@ -116,10 +116,10 @@ body {
 
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-h1, h2, h3, p { margin: 0; }
+h1, h2, h3, h4, p { margin: 0; }
 h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; }
 h2 { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.015em; }
-h3 { font-size: 0.92rem; font-weight: 650; }
+h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .title-lg { font-size: 1.25rem; }
 .title-md { font-size: 1.05rem; }
 .tabular { font-variant-numeric: tabular-nums; }
@@ -313,6 +313,7 @@ h3 { font-size: 0.92rem; font-weight: 650; }
   border-radius: 7px; cursor: pointer; white-space: nowrap;
   transition: background 140ms ease, color 140ms ease;
 }
+.seg-btn { flex: 1 0 auto; }
 .pill-btn[aria-pressed="false"]:hover, .seg-btn[aria-pressed="false"]:hover {
   color: var(--foreground);
 }
@@ -350,6 +351,22 @@ h3 { font-size: 0.92rem; font-weight: 650; }
 
 .food-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .span-2 { grid-column: span 2 / span 2; }
+.food-match {
+  width: 100%; min-height: 48px; padding: 8px 11px; border: none; border-top: 1px solid var(--border);
+  background: transparent; color: var(--foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.food-match:first-child { border-top: none; }
+.food-match:hover { background: var(--background); }
+.food-match .tabular { white-space: nowrap; }
+.food-match strong, .food-match strong + .muted, .serving-row strong, .serving-row .muted { display: block; }
+.food-matches { border: 1px solid var(--border-strong); border-radius: 10px; max-height: 300px; overflow-y: auto; }
+.serving-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.serving-stepper { display: flex; align-items: center; gap: 6px; }
+.serving-stepper .btn { width: 44px; min-height: 44px; padding: 0; font-size: 20px; }
+.serving-stepper output { min-width: 32px; text-align: center; font-size: 16px; font-weight: 700; }
+.meal-form .food-matches,
+.meal-form .serving-row,
 .meal-form .meal-name-input,
 .meal-form .meal-submit-btn { grid-column: 1 / -1; }
 @media (min-width: 560px) {

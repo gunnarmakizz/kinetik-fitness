@@ -101,8 +101,8 @@
             </div>
             <div class="seg-group" role="group" aria-label="Equipment">
               <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
-              <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">DB</button>
-              <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">BW</button>
+              <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
+              <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
             </div>
           </div>
 
@@ -202,7 +202,7 @@
           <button id="open-routine-builder" type="button" class="btn btn-primary btn-sm">+ New routine</button>
         </div>
         <div id="plans-filter-row" class="chip-row"></div>
-        <div id="plans-grid" class="grid grid-2"></div>
+        <div id="plans-groups" class="stack"></div>
       </section>
 
       <!-- FOOD (CALORIES & MACROS) -->
@@ -225,11 +225,20 @@
         <div class="card stack-sm">
           <h3>Log food</h3>
           <form id="meal-form" class="food-form meal-form">
-            <input id="meal-label" type="text" required placeholder="Food name" aria-label="Food name" class="input meal-name-input" />
-            <input id="meal-cal" type="number" inputmode="numeric" required min="0" max="15000" placeholder="Calories" aria-label="Calories" class="input tabular" />
-            <input id="meal-p" type="number" inputmode="numeric" required min="0" max="1000" placeholder="Protein (g)" aria-label="Protein grams" class="input tabular" />
-            <input id="meal-c" type="number" inputmode="numeric" min="0" max="2000" step="1" placeholder="Carbs (g)" aria-label="Carbs grams" class="input tabular" />
-            <input id="meal-f" type="number" inputmode="numeric" min="0" max="1000" step="1" placeholder="Fat (g)" aria-label="Fat grams" class="input tabular" />
+            <input id="meal-label" type="text" required maxlength="80" autocomplete="off" placeholder="Search or type a food" aria-label="Food name" class="input meal-name-input" />
+            <div id="food-matches" class="food-matches" hidden></div>
+            <div id="serving-row" class="serving-row" hidden>
+              <span><span class="muted">Serving</span><strong id="serving-size"></strong></span>
+              <span class="serving-stepper">
+                <button id="serving-less" type="button" class="btn btn-ghost" aria-label="Half a serving less">−</button>
+                <output id="serving-count" class="tabular" aria-live="polite">1</output>
+                <button id="serving-more" type="button" class="btn btn-ghost" aria-label="Half a serving more">+</button>
+              </span>
+            </div>
+            <label class="field-group"><span class="field-label">Calories</span><input id="meal-cal" type="number" inputmode="numeric" required min="0" max="15000" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Protein (g)</span><input id="meal-p" type="number" inputmode="numeric" required min="0" max="1000" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Carbs (g)</span><input id="meal-c" type="number" inputmode="numeric" min="0" max="2000" step="1" placeholder="0" class="input tabular" /></label>
+            <label class="field-group"><span class="field-label">Fat (g)</span><input id="meal-f" type="number" inputmode="numeric" min="0" max="1000" step="1" placeholder="0" class="input tabular" /></label>
             <button type="submit" class="btn btn-primary meal-submit-btn">Add food</button>
           </form>
           <div class="chip-row">
@@ -287,7 +296,7 @@
 
         <div class="card stack-sm">
           <div class="row-between">
-            <h3>Strength trend (est. 1RM)</h3>
+            <h3>Strength trend (estimated one-rep max)</h3>
             <select id="chart-exercise-select" class="select-xs" aria-label="Select exercise"></select>
           </div>
           <div id="e1rm-chart-wrap" class="chart-wrap"></div>
@@ -301,7 +310,7 @@
         <div class="card compact-card row-between">
           <span class="muted">Your data</span>
           <div class="btn-row">
-            <button id="export-csv-btn" type="button" class="btn btn-ghost btn-xs">Export CSV</button>
+            <button id="export-csv-btn" type="button" class="btn btn-ghost btn-xs">Export spreadsheet</button>
             <button id="delete-account-btn" type="button" class="btn btn-ghost btn-xs btn-danger-hover">Delete account</button>
           </div>
         </div>
