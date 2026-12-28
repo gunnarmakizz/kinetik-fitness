@@ -339,6 +339,27 @@ function reportWriteError(err, operationType, path) {
   }
 }
 
+// Firestore writes only settle once the server replies, so stop waiting when there is no connection
+const FINISH_WAIT_MS = 8000;
+const LOG_WAIT_MS = 3000;
+function settlesInTime(promise, waitMs) {
+  return new Promise((resolve, reject) => {
+    const tid = setTimeout(() => resolve(false), navigator.onLine ? waitMs : 500);
+    promise.then(() => resolve(true), reject).finally(() => clearTimeout(tid));
+  });
+}
+
+// Save a quick log entry. Without a connection it stays queued while the app is open.
+async function addEntry(col, data, savedMsg) {
+  const save = addDoc(collection(db, col), data);
+  if (await settlesInTime(save, LOG_WAIT_MS)) {
+    showToast(savedMsg);
+    return;
+  }
+  showToast('No connection. Keep Kinetik open to save');
+  save.then(() => showToast(savedMsg), (err) => reportWriteError(err, OperationType.CREATE, col));
+}
+
 // Theme toggle
 document.getElementById('theme-toggle').addEventListener('click', () => {
   const root = document.documentElement;
@@ -679,19 +700,21 @@ document.getElementById('start-rec-btn').addEventListener('click', () => {
 });
 
 document.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', async () => {
+  b.disabled = true;
   try {
     const user = await requireAuthUser();
-    await addDoc(collection(db, 'workouts'), {
+    await addEntry('workouts', {
       ownerId: user.uid,
       name: b.dataset.cardio,
       date: new Date().toISOString(),
       durationSec: 0,
       type: 'cardio',
       exercises: []
-    });
-    showToast(`Logged ${b.dataset.cardio}`);
+    }, `Logged ${b.dataset.cardio}`);
   } catch (err) {
     reportWriteError(err, OperationType.CREATE, 'workouts');
+  } finally {
+    b.disabled = false;
   }
 }));
 
@@ -865,15 +888,6 @@ document.getElementById('discard-session-btn').addEventListener('click', (ev) =>
   showToast('Workout discarded');
 });
 
-// Firestore writes only settle once the server replies, so stop waiting when there is no connection
-const SAVE_WAIT_MS = 8000;
-function settlesInTime(promise) {
-  return new Promise((resolve, reject) => {
-    const tid = setTimeout(() => resolve(false), navigator.onLine ? SAVE_WAIT_MS : 500);
-    promise.then(() => resolve(true), reject).finally(() => clearTimeout(tid));
-  });
-}
-
 function finishFailed(err) {
   // A rejected save was never stored, so the next try starts with a new ID
   if (state.activeSession && err?.code === 'permission-denied') {
@@ -926,7 +940,7 @@ document.getElementById('finish-session-btn').addEventListener('click', async (e
       type: 'strength',
       exercises: completedEx
     });
-    if (!(await settlesInTime(save))) {
+    if (!(await settlesInTime(save, FINISH_WAIT_MS))) {
       showToast('No connection. Workout kept on this phone');
       save.then(() => {
         if (!unchanged()) return;
@@ -1270,7 +1284,7 @@ async function saveMeal(entry) {
   const fat = Math.round(clampNum(entry?.fat, 0, 1000, 0));
   try {
     const user = await requireAuthUser();
-    await addDoc(collection(db, 'nutritionLogs'), {
+    await addEntry('nutritionLogs', {
       ownerId: user.uid,
       day: state.selectedDay,
       label,
@@ -1279,8 +1293,7 @@ async function saveMeal(entry) {
       carbs,
       fat,
       createdAt: new Date().toISOString()
-    });
-    showToast(`Added ${label}`);
+    }, `Added ${label}`);
     return true;
   } catch (err) {
     reportWriteError(err, OperationType.CREATE, 'nutritionLogs');
@@ -1290,6 +1303,10 @@ async function saveMeal(entry) {
 
 document.getElementById('meal-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const form = e.target;
+  const btn = form.querySelector('[type="submit"]');
+  if (btn.disabled) return;
+  btn.disabled = true;
   const ok = await saveMeal({
     label: document.getElementById('meal-label').value,
     calories: document.getElementById('meal-cal').value,
@@ -1297,12 +1314,14 @@ document.getElementById('meal-form').addEventListener('submit', async (e) => {
     carbs: document.getElementById('meal-c')?.value,
     fat: document.getElementById('meal-f')?.value
   });
-  if (ok) e.target.reset();
+  btn.disabled = false;
+  if (ok) form.reset();
 });
-document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
+  b.disabled = true;
   try {
     const preset = JSON.parse(b.dataset.preset);
-    saveMeal({
+    await saveMeal({
       label: preset?.label,
       calories: preset?.calories,
       protein: preset?.protein,
@@ -1311,6 +1330,8 @@ document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('cl
     });
   } catch {
     showToast('Invalid preset');
+  } finally {
+    b.disabled = false;
   }
 }));
 document.getElementById('meal-list').addEventListener('click', async (e) => {
