@@ -570,6 +570,26 @@ test('Show me acts out the exercise and can be paused', async ({ page, app }) =>
   await expect(page.locator('#guide-pause')).toBeHidden();
 });
 
+test('new exercises are found by everyday names, and a typed-in twin is listed once', async ({ page, app }) => {
+  await page.click('#own-workout-btn');
+  const names = page.locator('#picker-list strong');
+  for (const [text, name] of [['trap bar', 'Hex Bar Deadlift'], ['inner thigh', 'Hip Adduction'], ['side plank', 'Side Plank (seconds)'], ['pushup easier', 'Incline Push-Up']]) {
+    await page.fill('#picker-search', text);
+    await expect(names.first()).toHaveText(name);
+  }
+  await page.click('#exercise-picker-dialog .icon-close');
+  // Someone's own exercise with a built-in name keeps its history, so the built-in one steps aside
+  const other = await app.signIn(person('twin2'));
+  await lift(other, [['bird dog', [0, 15]]]);
+  await app.tab('progress');
+  await expect(page.locator('[data-past]')).toHaveCount(1);
+  await app.add('bird dog');
+  expect((await app.draft()).exercises[0].id).toBe('bird dog');
+  await expect(page.locator('.last-time')).toContainText('15');
+  await page.click('[data-guide=bird_dog]');
+  await expect(page.locator('#guide-title')).toHaveText('Bird Dog');
+});
+
 test('every built-in exercise has a guide that stays in the picture', async ({ page, app }) => {
   const { EXERCISES } = await import('../src/data.js');
   const { hasGuide, guideText, guideEnd, guideSvg } = await import('../src/guide.js');

@@ -493,6 +493,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .guide-watch { padding: 10px 12px; border-radius: 10px; background: var(--secondary); color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }
 #guide-art { --body: var(--primary); --near: color-mix(in srgb, var(--primary) 78%, var(--background)); --far: color-mix(in srgb, var(--primary) 55%, var(--background)); --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
 #guide-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#guide-art .g-view { fill: var(--muted-foreground); font-size: 11px; font-weight: 600; text-anchor: middle; }
 #guide-art .g-floor { stroke: var(--border); stroke-width: 2; }
 #guide-art .g-leg { stroke: var(--body); stroke-width: 12; }
 #guide-art .g-far-leg { stroke: var(--far); stroke-width: 12; }

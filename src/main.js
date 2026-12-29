@@ -1080,6 +1080,7 @@ function renderWorkout() {
     }
     const ex = EX_MAP[exEntry.id] || { id: exEntry.id, name: exEntry.id, barbell: false };
     const last = ex.id === BONUS_REPS.id ? null : getLastPerformance(ex.id);
+    const guide = guideFor(ex);
     const card = document.createElement('div');
     card.className = 'ex-card';
 
@@ -1100,9 +1101,9 @@ function renderWorkout() {
           <button type="button" data-rm-ex="${exIdx}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>
         </div>
       </div>
-      ${last || hasGuide(ex.id) ? `<div class="ex-sub">
+      ${last || guide ? `<div class="ex-sub">
         ${last ? `<p class="last-time tabular">Last time: ${fmtSets(last)}</p>` : ''}
-        ${hasGuide(ex.id) ? `<button type="button" data-guide="${esc(ex.id)}" aria-label="Show me ${esc(ex.name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>` : ''}
+        ${guide ? `<button type="button" data-guide="${guide}" aria-label="Show me ${esc(ex.name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>` : ''}
       </div>` : ''}
       <div class="set-grid set-head">
         <span style="text-align:center">Set</span>
@@ -1374,7 +1375,9 @@ let pickerMuscle = 'All';
 function getAllExercises() {
   const done = [...new Set(state.workouts.flatMap((h) => (h.type === 'strength' ? h.exercises || [] : []).map((e) => e.id)))].filter((id) => id !== BONUS_REPS.id);
   const known = done.map((id) => EX_MAP[id] || { id, name: id, muscle: 'Your exercise' });
-  return [...known, ...EXERCISES.filter((ex) => !done.includes(ex.id))];
+  // Someone's own exercise with a built-in name keeps its history, so it is listed once
+  const names = known.map((ex) => ex.name.toLowerCase());
+  return [...known, ...EXERCISES.filter((ex) => !names.includes(ex.name.toLowerCase()))];
 }
 
 function renderPickerList() {
@@ -2029,6 +2032,8 @@ const guideDlg = document.getElementById('guide-dialog');
 const guideArt = document.getElementById('guide-art');
 const guidePause = document.getElementById('guide-pause');
 const guideRun = { id: null, frame: 0, ms: 0, last: 0 };
+// The built-in exercise with this id, or with the name someone typed themselves
+const guideFor = ({ id, name }) => (hasGuide(id) ? id : EXERCISES.find((ex) => ex.name.toLowerCase() === name.toLowerCase())?.id);
 function playGuide(on) {
   cancelAnimationFrame(guideRun.frame);
   guidePause.textContent = on ? 'Pause' : 'Play';
