@@ -226,10 +226,24 @@ const loadActiveSession = (account) => sanitizeActiveSession(readPhoneObject(SES
 
 // My week: the goal, and which of its workouts are done. The days and the place come from settings.
 // hidden: someone said "Not now", so Today stops asking.
+// own: the workouts someone chose, each with a copy of its exercises, so a deleted plan does not leave a hole
+function cleanOwnWeek(list) {
+  if (!Array.isArray(list) || list.length < 2 || list.length > 6) return null;
+  const own = list.map((d) => ({
+    plan: String(d?.plan || ''),
+    name: typeof d?.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 80) : 'Workout',
+    equip: ['gym', 'db', 'bw'].includes(d?.equip) ? d.equip : 'gym',
+    ...(d?.fit === true && { fit: true }),
+    items: (Array.isArray(d?.items) ? d.items : []).filter((it) => typeof it?.id === 'string' && it.id).slice(0, 40)
+      .map((it) => ({ id: it.id, sets: Math.round(clampNum(it.sets, 1, 20, 3)), reps: Math.round(clampNum(it.reps, 1, 500, 8)) }))
+  }));
+  return own.every((d) => d.items.length) ? own : null;
+}
 function loadWeek(account) {
   const raw = readPhoneObject(WEEK_KEY, account);
-  if (!PLAN_GOALS.some((g) => g.id === raw.goal) || !Number.isInteger(raw.id)) return raw.hidden === true ? { hidden: true } : null;
-  return { id: raw.id, goal: raw.goal, done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
+  const own = cleanOwnWeek(raw.own);
+  if (!(own || PLAN_GOALS.some((g) => g.id === raw.goal)) || !Number.isInteger(raw.id)) return raw.hidden === true ? { hidden: true } : null;
+  return { id: raw.id, ...(own ? { own } : { goal: raw.goal }), done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
 }
 const saveWeek = (week) => writePhone(keyFor(WEEK_KEY), week ? JSON.stringify(week) : null);
 
@@ -450,10 +464,11 @@ async function addEntry(col, data, savedMsg, canUndo = false) {
   const save = setDoc(ref, data);
   if (await settlesInTime(save, LOG_WAIT_MS)) {
     tell(savedMsg, undo);
-    return;
+    return ref.id;
   }
   tell('Saved on this phone. Will sync later', undo);
   save.then(() => { if (!undone) tell(savedMsg); }, (err) => reportWriteError(err, OperationType.CREATE, col));
+  return ref.id;
 }
 
 // Remove something at once, with a way to put it back exactly as it was
@@ -538,11 +553,12 @@ function useAccount(user) {
     saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
     savePuDone({ ...guest.puDone, ...loadPuDone() });
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
-    if (guest.week?.goal || !loadWeek()) saveWeek(guest.week);
+    if (guest.week?.id || !loadWeek()) saveWeek(guest.week);
     [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
 
+  if (!wasGuest) ['choose-dialog', 'own-week-dialog'].forEach((id) => document.getElementById(id).close());
   pendingSettings = settings?.pending || {};
   settingsOnServer = null;
   finishedThisVisit.clear();
@@ -607,6 +623,7 @@ function startSync(user) {
 
   listenTo('routines', () => mine('routines'), (docs) => {
     state.customRoutines = docs.map((d) => ({ id: d.docId, isCustom: true, ...d }));
+    refreshOwnWeek();
     renderPlans();
     renderToday();
   });
@@ -814,7 +831,25 @@ function getFilteredRoutines() {
 }
 
 // ============== MY WEEK ==============
-const myWeek = () => (state.week?.goal ? makeWeek(state.week.goal, state.weeklyGoal, state.equip) : []);
+// fit: the reps follow the goal of the week, not the last workout
+function myWeek() {
+  if (state.week?.own) {
+    return state.week.own.map((d, i) => ({ ...(getAllRoutines().find((r) => r.id === d.plan && planLifts(r).length) || d), id: `week-${i}`, week: i, fit: d.fit === true }));
+  }
+  return state.week?.goal ? makeWeek(state.week.goal, state.weeklyGoal, state.equip).map((w) => ({ ...w, fit: true })) : [];
+}
+const copyOfPlan = (r) => ({ plan: r.id, name: String(r.name || 'Workout'), equip: r.equip, items: planLifts(r).map(({ id, sets, reps }) => ({ id, sets, reps })) });
+// Keep the copies in step with the plans they came from
+function refreshOwnWeek() {
+  if (!state.week?.own) return;
+  const own = cleanOwnWeek(state.week.own.map((d) => {
+    const live = state.customRoutines.find((r) => r.id === d.plan);
+    return live && planLifts(live).length ? copyOfPlan(live) : d;
+  }));
+  if (!own || JSON.stringify(own) === JSON.stringify(state.week.own)) return;
+  state.week = { ...state.week, own };
+  saveWeek(state.week);
+}
 const weekDone = (days) => state.week.done.filter((n) => n < days);
 const nextInWeek = (week) => week.find((w) => !state.week.done.includes(w.week)) || week[0];
 // What Today offers: the next workout of the week, or a plan when there is no week
@@ -827,12 +862,15 @@ function upNext() {
 // Only a saved workout counts. After the last one the week starts over.
 function finishWeekDay(session) {
   if (!session?.week || session.week.id !== state.week?.id) return;
-  const days = weekDays(state.weeklyGoal);
+  const days = myWeek().length;
   const done = [...new Set([...weekDone(days), session.week.day])].filter((n) => n < days);
   state.week = { ...state.week, done: done.length >= days ? [] : done };
   saveWeek(state.week);
   renderPlans();
 }
+
+const countOf = (r) => `${planLifts(r).length} ${planLifts(r).length === 1 ? 'exercise' : 'exercises'}`;
+const planMuscles = (r) => [...new Set(planLifts(r).map((it) => EX_MAP[it.id]?.muscle).filter(Boolean))].join(', ') || countOf(r);
 
 function renderWeek() {
   const card = document.getElementById('week-card');
@@ -844,17 +882,17 @@ function renderWeek() {
     return;
   }
   const next = nextInWeek(week);
-  const goal = PLAN_GOALS.find((g) => g.id === state.week.goal).name;
+  const about = state.week.own ? `Built by you · ${week.length} workouts`
+    : `${PLAN_GOALS.find((g) => g.id === state.week.goal).name} · ${week.length} days · ${EQUIP_LABELS[state.equip]}`;
   card.innerHTML = `<div class="row-between">
-      <div><h3 class="title-md">My week</h3><p class="muted">${goal} · ${week.length} days · ${EQUIP_LABELS[state.equip]}</p></div>
+      <div><h3 class="title-md">My week</h3><p class="muted">${about}</p></div>
       <button type="button" data-plan-week class="btn btn-ghost btn-sm">Change</button>
     </div>
     <ol class="week-list">${week.map((w) => {
     const done = state.week.done.includes(w.week);
-    const muscles = [...new Set(w.items.map((it) => EX_MAP[it.id].muscle))].join(', ');
     return `<li><button type="button" data-open-plan="${w.id}" aria-haspopup="dialog">
         <span class="week-num${done ? ' done' : w === next ? ' next' : ''}" aria-hidden="true">${done ? '✓' : w.week + 1}</span>
-        <span class="grow"><strong>${w.name}</strong><span class="muted">${muscles}</span></span>
+        <span class="grow"><strong>${esc(w.name)}</strong><span class="muted">${esc(planMuscles(w))}</span></span>
         ${done ? '<span class="sr-only">Done</span>' : w === next ? '<span class="badge">Up next</span>' : ''}
         <span class="chevron" aria-hidden="true">›</span>
       </button></li>`;
@@ -910,12 +948,111 @@ document.getElementById('week-save').addEventListener('click', () => {
   if (sameWeek && state.equip === place) return;
   setWeek(sameWeek ? had : { id: Date.now(), goal, done: [] }, { weeklyGoal: days, equip: place }, had ? 'Your week is updated' : 'Your week is ready');
 });
-document.getElementById('week-stop').addEventListener('click', () => {
-  weekDlg.close();
-  setWeek({ hidden: true }, {}, 'My week is off');
-});
 document.getElementById('week-later').addEventListener('click', () => setWeek({ hidden: true }, {}, 'You can find it in Plans'));
-document.addEventListener('click', (e) => { if (e.target.closest('[data-plan-week]')) openWeekDialog(); });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-plan-week]')) return;
+  if (state.week?.own) openOwnWeek(state.week.own.length);
+  else openWeekDialog();
+});
+
+// Build my own week: a plan for each workout. A week that is already set up is the starting point.
+const ownDlg = document.getElementById('own-week-dialog');
+const chooseDlg = document.getElementById('choose-dialog');
+let ownDraft = [];
+let ownCount = 4;
+let choosing = 0;
+let choosePlace = 'gym';
+function openOwnWeek(count) {
+  ownCount = count;
+  // Someone's own plans are looked up again, and anything else keeps its copy
+  ownDraft = state.week?.own ? state.week.own.map((d) => ({ ...d }))
+    : myWeek().map((w) => ({ ...copyOfPlan(w), plan: '', fit: true }));
+  document.getElementById('own-week-title').textContent = state.week?.own ? 'Change my week' : 'Build my own week';
+  document.getElementById('own-more').hidden = !state.week?.own;
+  renderOwnWeek();
+  ownDlg.showModal();
+  ownDlg.querySelector('.dialog-body').scrollTop = 0;
+}
+function renderOwnWeek() {
+  document.getElementById('own-days').innerHTML = WEEK_DAYS.map((n) => `<button type="button" data-own-days value="${n}" aria-pressed="${n === ownCount}" class="week-pick">${n}</button>`).join('');
+  document.getElementById('own-list').innerHTML = Array.from({ length: ownCount }, (_, i) => {
+    const d = ownDraft[i];
+    const from = d && (d.plan && !BUILT_IN_ROUTINES.some((r) => r.id === d.plan) ? 'Your plan' : 'Kinetik plan');
+    return `<li><button type="button" data-own-day="${i}" aria-haspopup="dialog">
+        <span class="week-num" aria-hidden="true">${i + 1}</span>
+        <span class="grow"><strong>${d ? esc(d.name) : 'Choose a workout'}</strong><span class="muted">${d ? `${from} · ${countOf(d)}` : 'Pick one or make your own'}</span></span>
+        ${d ? '<span class="week-swap">Swap</span>' : '<span class="week-swap">+ Add</span>'}
+      </button></li>`;
+  }).join('');
+}
+document.getElementById('own-days').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-own-days]');
+  if (!b) return;
+  ownCount = Number(b.value);
+  renderOwnWeek();
+  document.querySelector(`#own-days [value="${ownCount}"]`).focus({ preventScroll: true });
+});
+document.getElementById('own-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-own-day]');
+  if (!b) return;
+  choosing = Number(b.dataset.ownDay);
+  choosePlace = state.equip;
+  document.getElementById('choose-title').textContent = `Workout ${choosing + 1}`;
+  renderChoices();
+  chooseDlg.showModal();
+  chooseDlg.querySelector('.dialog-body').scrollTop = 0;
+});
+function renderChoices() {
+  document.querySelectorAll('[data-choose-place]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.choosePlace === choosePlace)));
+  const groups = [{ name: 'My plans', plans: state.customRoutines.filter((r) => planLifts(r).length) },
+    ...PLAN_GOALS.map((g) => ({ name: g.name, plans: BUILT_IN_ROUTINES.filter((r) => r.goal === g.id && (r.equip === 'bw') === (choosePlace === 'bw')) }))];
+  document.getElementById('choose-list').innerHTML = groups.filter((g) => g.plans.length).map((g) => `<section>
+      <h2 class="week-question">${g.name}</h2>
+      <ul class="week-list">${g.plans.map((r) => `<li><button type="button" data-choose="${esc(r.id)}">
+        <span class="grow"><strong>${esc(r.name)}</strong><span class="muted">${r.equip === 'db' ? 'Dumbbells · ' : ''}${countOf(r)} · ${esc(planMuscles(r))}</span></span>
+        ${ownDraft[choosing]?.plan === r.id ? '<span class="badge">Chosen</span>' : ''}
+      </button></li>`).join('')}</ul>
+    </section>`).join('');
+}
+function choosePlan(plan) {
+  ownDraft[choosing] = plan;
+  chooseDlg.close();
+  renderOwnWeek();
+  document.querySelector(`[data-own-day="${choosing}"]`)?.focus();
+}
+chooseDlg.addEventListener('click', (e) => {
+  const place = e.target.closest('[data-choose-place]');
+  if (place) { choosePlace = place.dataset.choosePlace; renderChoices(); return; }
+  const b = e.target.closest('[data-choose]');
+  const plan = b && getAllRoutines().find((r) => r.id === b.dataset.choose);
+  if (plan) choosePlan(copyOfPlan(plan));
+});
+document.getElementById('choose-new').addEventListener('click', () => openPlanBuilder(null, choosePlan));
+document.getElementById('own-save').addEventListener('click', () => {
+  const missing = Array.from({ length: ownCount }, (_, i) => i).find((i) => !ownDraft[i]);
+  if (missing !== undefined) {
+    showToast(`Choose workout ${missing + 1} first`);
+    document.querySelector(`[data-own-day="${missing}"]`).focus();
+    return;
+  }
+  const own = cleanOwnWeek(ownDraft.slice(0, ownCount));
+  if (!own) { showToast('Could not save this week. Try again'); return; }
+  ownDlg.close();
+  const had = state.week?.id ? state.week : null;
+  if (had?.own && JSON.stringify(had.own) === JSON.stringify(own)) return;
+  // Swapping a workout keeps the place in the week. Another number of workouts starts over.
+  const same = had && myWeek().length === own.length;
+  setWeek({ id: same ? had.id : Date.now(), own, done: same ? had.done : [] }, { weeklyGoal: ownCount }, had ? 'Your week is updated' : 'Your week is ready');
+});
+document.getElementById('own-auto').addEventListener('click', () => { ownDlg.close(); openWeekDialog(); });
+const stopWeek = () => {
+  weekDlg.close();
+  ownDlg.close();
+  setWeek({ hidden: true }, {}, 'My week is off');
+};
+document.getElementById('own-stop').addEventListener('click', stopWeek);
+document.getElementById('week-stop').addEventListener('click', stopWeek);
+document.getElementById('week-own').addEventListener('click', () => { weekDlg.close(); openOwnWeek(weekPick.days); });
 
 // ============== TODAY ==============
 function renderToday() {
@@ -941,7 +1078,7 @@ function renderToday() {
   const n = (rec.items || []).length;
   document.getElementById('today-rec-meta').textContent = `${n} ${n === 1 ? 'exercise' : 'exercises'} · ${EQUIP_LABELS[rec.equip] || 'Gym'}`;
   document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
-    const t = getTarget(item.id, item.reps, week.length > 0);
+    const t = getTarget(item.id, item.reps, rec.fit);
     const sets = state.feel === 'easy' ? Math.max(1, (Number(item.sets) || 1) - 1) : (Number(item.sets) || 1);
     const label = t.w > 0 ? `${fmtWeight(t.w)} ${state.unit} × ${t.r}` : `${t.r} reps`;
     return `<div><span>${esc(EX_MAP[item.id]?.name || item.id)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
@@ -1107,7 +1244,7 @@ document.getElementById('weekly-goal-select').addEventListener('change', (e) => 
   renderPlans();
 });
 document.getElementById('swap-plan-btn').addEventListener('click', () => {
-  if (state.week?.goal) {
+  if (state.week?.id) {
     switchTab('plans');
     window.scrollTo(0, 0);
     return;
@@ -1166,12 +1303,12 @@ document.getElementById('cardio-form').addEventListener('submit', async (e) => {
 // ============== WORKOUT (REP-FIRST, ZERO TIMERS) ==============
 function startSession(routine) {
   if (!routine) return;
-  const inWeek = Number.isInteger(routine.week) && Boolean(state.week?.goal);
+  const inWeek = Number.isInteger(routine.week) && Boolean(state.week?.id);
   state.activeSession = {
     ...(inWeek && { week: { id: state.week.id, day: routine.week } }),
     name: String(routine.name || 'Workout').trim().slice(0, 80),
     exercises: (routine.items || []).map((item) => {
-      const t = getTarget(item.id, item.reps, inWeek);
+      const t = getTarget(item.id, item.reps, routine.fit);
       const baseCount = Math.max(1, Math.round(clampNum(item.sets, 1, 20, 3)));
       const count = state.feel === 'easy' ? Math.max(1, baseCount - 1) : baseCount;
       return {
@@ -1744,7 +1881,7 @@ document.getElementById('plan-start').addEventListener('click', () => {
 });
 document.getElementById('plan-edit').addEventListener('click', () => {
   planDlg.close();
-  openPlanBuilder(openedPlan);
+  openPlanBuilder(state.customRoutines.find((r) => r.docId === openedPlan.docId));
 });
 
 document.getElementById('panel-plans').addEventListener('click', async (e) => {
@@ -1795,7 +1932,10 @@ function renderPlanMatches() {
   el.scrollTop = 0;
 }
 
-function openPlanBuilder(plan = null) {
+// onSaved: gets a copy of the new plan
+let planSaved = null;
+function openPlanBuilder(plan = null, onSaved = null) {
+  planSaved = onSaved;
   planEdited = plan;
   planItems = (plan?.items || []).map((it) => ({ id: it.id, sets: Math.round(clampNum(it.sets, 1, 20, 3)), reps: Math.round(clampNum(it.reps, 1, 500, 8)) }));
   document.getElementById('routine-dialog-title').textContent = plan ? 'Edit plan' : 'New plan';
@@ -1886,6 +2026,7 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
   if (btn.disabled) return;
   btn.disabled = true;
   const plan = planEdited;
+  const onSaved = planSaved;
   const data = { name, equip: planEquip(), items: planItems.map((it) => ({ ...it })) };
   try {
     const user = await requireAuthUser();
@@ -1897,7 +2038,8 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
         save.catch((err) => reportWriteError(err, OperationType.WRITE, 'routines'));
       }
     } else {
-      await addEntry('routines', { ownerId: user.uid, ...data, estMin: 40, tag: 'Custom', createdAt: new Date().toISOString() }, `Saved ${name}`);
+      const id = await addEntry('routines', { ownerId: user.uid, ...data, estMin: 40, tag: 'Custom', createdAt: new Date().toISOString() }, `Saved ${name}`);
+      if (routineDlg.open) onSaved?.(copyOfPlan({ id, ...data }));
     }
     routineDlg.close();
   } catch (err) {

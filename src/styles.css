@@ -593,6 +593,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .week-list strong, .week-list .muted { display: block; }
 .week-list strong { font-size: 15px; }
 .week-list .grow { min-width: 0; }
+.week-swap { flex: none; padding: 7px 11px; border: 1px solid var(--border-strong); border-radius: 9px; font-size: 13px; font-weight: 600; }
 .week-num { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--border-strong); color: var(--muted-foreground); font-size: 14px; font-weight: 700; }
 .week-num.done { background: var(--secondary); color: var(--secondary-foreground); border-color: transparent; }
 .week-num.next { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }

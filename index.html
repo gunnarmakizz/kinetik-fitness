@@ -529,9 +529,46 @@
       </div>
       <div class="stack-sm">
         <button id="week-save" type="button" class="btn btn-primary full">Make my week</button>
+        <button id="week-own" type="button" class="btn btn-ghost full">Build my own week</button>
         <button id="week-stop" type="button" class="btn btn-ghost full" hidden>Stop using My week</button>
         <p id="week-note" class="muted center-text">You can change this any time.</p>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="own-week-dialog" class="sheet" aria-labelledby="own-week-title">
+    <div class="dialog-head">
+      <h1 id="own-week-title">Build my own week</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="stack-sm">
+        <h2 id="own-days-label" class="week-question">How many workouts?</h2>
+        <div id="own-days" class="week-picks week-numbers" role="group" aria-labelledby="own-days-label"></div>
+      </div>
+      <ol id="own-list" class="week-list"></ol>
+    </div>
+    <div class="sheet-foot stack-sm">
+      <button id="own-save" type="button" class="btn btn-primary full">Save my week</button>
+      <div id="own-more" class="btn-row" hidden>
+        <button id="own-auto" type="button" class="btn btn-ghost grow">Plan it for me</button>
+        <button id="own-stop" type="button" class="btn btn-ghost grow">Stop My week</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="choose-dialog" class="sheet tall" closedby="any" aria-labelledby="choose-title">
+    <div class="dialog-head">
+      <h1 id="choose-title">Workout 1</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <button id="choose-new" type="button" class="btn btn-ghost full">+ Make a new plan</button>
+      <div class="seg-group" role="group" aria-label="Train with">
+        <button type="button" data-choose-place="gym" aria-pressed="true" class="seg-btn">Gym</button>
+        <button type="button" data-choose-place="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
+      </div>
+      <div id="choose-list" class="stack"></div>
     </div>
   </dialog>
 

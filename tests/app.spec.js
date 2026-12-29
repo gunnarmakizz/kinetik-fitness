@@ -389,7 +389,7 @@ test('changing my week, undoing it, and turning it off', async ({ page, app }) =
   await expect(page.locator('.week-list strong')).toHaveText(['Full Body 1', 'Full Body 2', 'Full Body 3']);
   await page.click('#week-card [data-plan-week]');
   await page.click('#week-stop');
-  await expect(page.locator('.week-list')).toHaveCount(0);
+  await expect(page.locator('#week-card .week-list')).toHaveCount(0);
   await app.tab('today');
   await expect(page.locator('#swap-plan-btn')).toHaveText('Next plan');
   await expect(page.locator('#week-invite')).toBeHidden();
@@ -422,6 +422,96 @@ test('my week keeps the reps of the goal and fits the weight to them', async ({ 
   await expect(page.locator('#today-rec-list > div', { hasText: 'Barbell Bent-Over Row' })).toContainText('4 × 100 lb × 5');
   await page.click('#start-rec-btn');
   expect((await app.draft()).exercises[0].sets[0]).toMatchObject({ w: 120, r: 5 });
+});
+
+test('build my own week from Kinetik plans and a new plan of your own', async ({ page, app }) => {
+  const uid = await app.signIn(person('ownweek'));
+  await page.click('#week-invite [data-plan-week]');
+  await page.locator('#week-days').getByRole('button', { name: '3', exact: true }).click();
+  await page.click('#week-own');
+  await expect(page.locator('#own-list li')).toHaveCount(3);
+  await page.click('#own-days [value="2"]');
+  // Every workout has to be chosen first
+  await page.click('#own-save');
+  await expect(page.locator('#toast')).toContainText('Choose workout 1 first');
+  await page.click('[data-own-day="0"]');
+  await page.click('[data-choose-place="bw"]');
+  await page.locator('#choose-list button', { hasText: 'Bodyweight Starter' }).first().click();
+  await expect(page.locator('#own-list li').first()).toContainText('Kinetik plan');
+  await page.click('[data-own-day="1"]');
+  await page.click('#choose-new');
+  await page.fill('#routine-name-input', 'Leg <b>day</b>');
+  await page.fill('#plan-search', 'leg press');
+  await page.locator('#plan-matches [data-pick-ex]').first().click();
+  await page.click('#routine-form [type="submit"]');
+  await expect(page.locator('#choose-dialog')).toBeHidden();
+  await expect(page.locator('#own-list li').nth(1)).toContainText('Leg <b>day</b>');
+  await expect(page.locator('#own-list li').nth(1)).toContainText('Your plan · 1 exercise');
+  await page.click('#own-save');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+  await expect(page.locator('#today-rec-title')).toHaveText('Bodyweight Starter');
+  await expect(page.locator('#week-count-text')).toHaveText('0 of 2');
+  await page.click('#start-rec-btn');
+  await finishOne(page, app);
+  await expect(page.locator('#today-rec-title')).toHaveText('Leg <b>day</b>');
+  await page.reload();
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 2');
+  await expect.poll(async () => (await saved('routines', uid)).length).toBe(1);
+
+  // Editing the plan changes the week, and deleting it leaves the week whole
+  await app.tab('plans');
+  await expect(page.locator('#week-card')).toContainText('Built by you · 2 workouts');
+  await page.locator('.week-list button[data-open-plan]').nth(1).click();
+  await page.click('#plan-edit');
+  await page.fill('#routine-name-input', 'Big leg day');
+  await page.click('#routine-form [type="submit"]');
+  await expect(page.locator('#week-card strong').nth(1)).toHaveText('Big leg day');
+  await page.locator('.week-list button[data-open-plan]').nth(1).click();
+  await page.click('#plan-edit');
+  await page.click('#delete-plan-btn');
+  await expect.poll(async () => (await saved('routines', uid)).length).toBe(0);
+  await page.reload();
+  await expect(page.locator('#week-card strong').nth(1)).toHaveText('Big leg day');
+  await app.tab('today');
+  await page.click('#start-rec-btn');
+  await finishOne(page, app);
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+});
+
+test('swapping one workout of a Kinetik week keeps the rest, and the week can go back', async ({ page, app }) => {
+  await planWeek(page, 'Get stronger', '4', 'Gym');
+  await page.evaluate(() => { const k = 'kinetik.week.v1'; localStorage[k] = JSON.stringify({ ...JSON.parse(localStorage[k]), done: [0] }); });
+  await page.reload();
+  await app.tab('plans');
+  await page.click('#week-card [data-plan-week]');
+  await page.click('#week-own');
+  await expect(page.locator('#own-list strong')).toHaveText(['Upper Body 1', 'Lower Body 1', 'Upper Body 2', 'Lower Body 2']);
+  await page.click('[data-own-day="3"]');
+  const pick = page.locator('#choose-list [data-choose]').first();
+  const name = await pick.locator('strong').textContent();
+  await pick.click();
+  await page.click('#own-save');
+  await expect(page.locator('#week-card .week-list strong')).toHaveText(['Upper Body 1', 'Lower Body 1', 'Upper Body 2', name]);
+  await expect(page.locator('.week-num.done')).toHaveCount(1);
+  // The weekly goal in Settings does not cut a week someone built
+  await page.click('#settings-btn');
+  await page.selectOption('#weekly-goal-select', '2');
+  await page.click('#settings-dialog .icon-close');
+  await expect(page.locator('#week-card .week-list li')).toHaveCount(4);
+  await app.tab('today');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 4');
+  await page.click('#start-rec-btn');
+  expect((await app.draft()).exercises[0].sets[0].r).toBe(5);
+  await app.tab('plans');
+  await page.click('#week-card [data-plan-week]');
+  await page.click('#own-auto');
+  await page.click('#week-save');
+  await expect(page.locator('#week-card')).toContainText('Build muscle · 2 days · Gym');
+  await page.click('#toast button');
+  await expect(page.locator('#week-card')).toContainText('Built by you · 4 workouts');
+  await page.click('#week-card [data-plan-week]');
+  await page.click('#own-stop');
+  await expect(page.locator('#week-card .week-list')).toHaveCount(0);
 });
 
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
@@ -890,7 +980,11 @@ for (const width of [320, 360, 390, 430]) {
     await page.locator('#week-invite [data-plan-week]').click(); await check('plan my week'); await page.click('#week-save');
     await expect(page.locator('#week-steps')).toBeVisible(); await check('today with a week');
     await app.tab('plans'); await check('plans with a week');
-    await page.click('#week-card [data-plan-week]'); await check('change my week'); await page.click('#week-stop'); await app.tab('today');
+    await page.click('#week-card [data-plan-week]'); await check('change my week');
+    await page.click('#week-own'); await page.click('#own-days [value="6"]'); await check('build my own week');
+    await page.click('[data-own-day="5"]'); await check('choose a workout'); await page.locator('#choose-list [data-choose]').first().click();
+    await page.click('[data-own-day="4"]'); await page.locator('#choose-list [data-choose]').nth(1).click(); await page.click('#own-save'); await check('plans with my own week');
+    await page.click('#week-card [data-plan-week]'); await check('change my own week'); await page.click('#own-stop'); await app.tab('today');
     await page.click('#open-cardio'); await check('cardio'); await close();
     await page.click('#settings-btn'); await check('settings'); await close();
     await app.tab('plans'); await check('plans');
