@@ -39,19 +39,34 @@ const SWAPS = {
 export const WEEK_DAYS = [2, 3, 4, 5, 6];
 export const weekDays = (n) => Math.min(6, Math.max(2, Math.round(Number(n)) || 4));
 
-export function makeWeek(goal, days, place) {
+// Two goals can be mixed. The heavier one sets the main lifts, and the other one shapes the rest.
+// Building muscle while losing fat: https://pubmed.ncbi.nlm.nih.gov/43007655/
+// Lifting and cardio work together: https://pubmed.ncbi.nlm.nih.gov/34757594/
+const HEAVIEST_FIRST = ['strength', 'muscle', 'lose', 'endurance'];
+export const sortGoals = (goals) => HEAVIEST_FIRST.filter((g) => goals.includes(g));
+const MAIN_IS_FOR = { strength: ' to get stronger', muscle: ' to build muscle', lose: ' first' };
+export function aboutMix(a, b, place) {
+  const [first, second] = sortGoals([a, b]);
+  const role = place === 'bw' ? 'body' : null;
+  const more = GOALS[second][role || 'a'][1] > GOALS[first][role || 'm'][1];
+  const last = GOALS[second].last;
+  return `Main ${role ? 'moves' : 'lifts'}${MAIN_IS_FOR[first]}${more ? `${last ? ',' : ', and'} higher reps on the rest` : ''}${last ? `${more ? ',' : ''} and a move at the end to get your heart going` : ''}.`;
+}
+
+export function makeWeek(goal, days, place, also) {
   const equip = place === 'bw' ? 'bw' : 'gym';
-  const plan = GOALS[goal] || GOALS.muscle;
-  const swap = SWAPS[equip][goal] || {};
+  const [first = 'muscle', second = first] = sortGoals([goal, also]);
+  const plan = GOALS[second];
   const kinds = SPLITS[equip][weekDays(days)].split(' ');
   return kinds.map((kind, i) => {
     const [title, ...versions] = WORKOUTS[equip][kind];
     const nth = kinds.slice(0, i).filter((k) => k === kind).length;
     const items = versions[nth].split(' ').map((part) => {
       const [role, planned] = part.split(':');
-      const id = swap[planned] || planned;
+      const from = role === 'm' ? first : second;
+      const id = SWAPS[equip][from]?.[planned] || planned;
       const ex = EX_MAP[id];
-      const [sets, reps] = ex.equip === 'bw' && role !== 'c' ? plan.body : plan[role];
+      const [sets, reps] = ex.equip === 'bw' && role !== 'c' ? GOALS[from].body : GOALS[from][role];
       return { id, sets, reps: ex.name.includes('(seconds)') ? plan.hold : reps };
     });
     if (plan.last) items.push({ id: LAST_MOVES[i % LAST_MOVES.length], sets: 2, reps: plan.last });

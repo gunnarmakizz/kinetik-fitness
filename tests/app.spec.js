@@ -313,8 +313,91 @@ test('every goal, number of days and place makes a sound week', async () => {
   }
 });
 
+test('any two goals make a sound week, and the heavier one sets the main lifts', async () => {
+  const { makeWeek, sortGoals, aboutMix, WEEK_DAYS } = await import('../src/week.js');
+  const { EX_MAP, PLAN_GOALS } = await import('../src/data.js');
+  for (const { id: a } of PLAN_GOALS) for (const { id: b } of PLAN_GOALS) {
+    if (a === b) continue;
+    for (const place of ['gym', 'bw']) {
+      expect(aboutMix(a, b, place), `${a} ${b}`).toBe(aboutMix(b, a, place));
+      for (const days of WEEK_DAYS) {
+        const at = `${place} ${a} ${b} ${days}`;
+        const week = makeWeek(a, days, place, b);
+        expect(week, at).toEqual(makeWeek(b, days, place, a));
+        expect(week, at).toHaveLength(days);
+        for (const w of week) {
+          expect(new Set(w.items.map((i) => i.id)).size, `${at} ${w.name}`).toBe(w.items.length);
+          for (const i of w.items) {
+            expect(EX_MAP[i.id], i.id).toBeTruthy();
+            if (place === 'bw') expect([EX_MAP[i.id].equip, EX_MAP[i.id].needs], i.id).toEqual(['bw', undefined]);
+          }
+        }
+      }
+    }
+  }
+  expect(sortGoals(['endurance', 'strength'])).toEqual(['strength', 'endurance']);
+  const reps = (goal, also) => makeWeek(goal, 3, 'gym', also)[0].items.map((i) => `${i.sets}x${i.reps}`);
+  expect(reps('muscle', 'lose')).toEqual(['4x8', '4x8', '3x12', '3x12', '3x30', '2x30']);
+  expect(reps('endurance', 'strength').slice(0, 3)).toEqual(['4x5', '4x5', '2x15']);
+  expect(reps('muscle', 'nonsense')).toEqual(reps('muscle'));
+});
+
+test('two goals can be mixed in my week, changed and undone', async ({ page, app }) => {
+  await app.tab('plans');
+  await page.locator('[data-plan-week]:visible').first().click();
+  const goal = (name) => page.locator('#week-goals').getByRole('button', { name, exact: true });
+  const picked = page.locator('#week-goals [aria-pressed=true]');
+  // Nothing is picked for you, so one tap means one goal
+  await expect(picked).toHaveCount(0);
+  await expect(page.locator('#week-save')).toBeDisabled();
+  await goal('Lose weight').click();
+  await expect(picked).toHaveText(['Lose weight']);
+  await expect(page.locator('#week-mix')).toBeHidden();
+  await goal('Build muscle').click();
+  await expect(picked).toHaveText(['Build muscle', 'Lose weight']);
+  await expect(page.locator('#week-mix')).toContainText('heart going');
+  // A third takes the place of the one picked first
+  await goal('Endurance').click();
+  await expect(picked).toHaveText(['Build muscle', 'Endurance']);
+  await goal('Endurance').click();
+  await goal('Lose weight').click();
+  await page.click('#week-save');
+  await expect(page.locator('#week-card')).toContainText('Build muscle + Lose weight');
+  await page.reload();
+  await app.tab('plans');
+  await expect(page.locator('#week-card')).toContainText('Build muscle + Lose weight');
+  // Back to one goal, then undo
+  await page.locator('[data-plan-week]:visible').first().click();
+  await expect(picked).toHaveText(['Build muscle', 'Lose weight']);
+  await goal('Lose weight').click();
+  await page.click('#week-save');
+  await expect(page.locator('#week-card')).not.toContainText('Lose weight');
+  await page.locator('#toast button').click();
+  await expect(page.locator('#week-card')).toContainText('Build muscle + Lose weight');
+});
+
+test('plans can show more than one goal at once', async ({ page, app }) => {
+  await app.tab('plans');
+  const chip = (id) => page.locator(`[data-plan-goal=${id}]`);
+  const titles = page.locator('#plans-groups h3');
+  await chip('muscle').click();
+  await chip('lose').click();
+  await expect(titles).toHaveText(['Build muscle', 'Lose weight']);
+  await expect(chip('all')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip('lose')).toBeFocused();
+  await chip('muscle').click();
+  await expect(titles).toHaveText(['Lose weight']);
+  await chip('lose').click();
+  await expect(chip('all')).toHaveAttribute('aria-pressed', 'true');
+  await chip('mine').click();
+  await chip('all').click();
+  await expect(page.locator('#plans-filter-row [aria-pressed=true]')).toHaveText(['All']);
+});
+
 const planWeek = async (page, goal, days, place) => {
   await page.locator('[data-plan-week]:visible').first().click();
+  // Goals add up, so the ones already picked come off first
+  await page.locator('#week-goals').evaluate((el) => el.querySelectorAll('[aria-pressed=true]').forEach((b) => b.click()));
   for (const name of [goal, days, place]) await page.locator('#week-dialog').getByRole('button', { name, exact: true }).click();
   await page.click('#week-save');
 };
@@ -505,6 +588,7 @@ test('swapping one workout of a Kinetik week keeps the rest, and the week can go
   await app.tab('plans');
   await page.click('#week-card [data-plan-week]');
   await page.click('#own-auto');
+  await page.locator('#week-goals').getByRole('button', { name: 'Build muscle', exact: true }).click();
   await page.click('#week-save');
   await expect(page.locator('#week-card')).toContainText('Build muscle · 2 days · Gym');
   await page.click('#toast button');
@@ -779,7 +863,7 @@ test('usual foods add in one tap, and removing one can be undone', async ({ page
   const first = page.locator('#usual-list > div').first();
   await expect(first).toContainText('Ground beef, 90% lean');
   await expect(first).toContainText('4 oz cooked · 245 calories · 30g protein');
-  await first.locator('button').click();
+  await first.locator('[data-preset]').click();
   await expect(page.locator('#cal-headline')).toHaveText('1,955 calories left');
   const today = async () => (await saved('nutritionLogs', uid)).filter((m) => m.day === daysAgo(0).toLocaleDateString('en-CA'));
   await expect.poll(async () => (await today()).length).toBe(1);
@@ -1158,7 +1242,7 @@ for (const width of [320, 360, 390, 430]) {
     await expect(page.locator('#today-rec-title')).toHaveText('My long upper body plan');
     await page.click('.rec-details summary');
     await check('today');
-    await page.locator('#week-invite [data-plan-week]').click(); await check('plan my week'); await page.click('#week-save');
+    await page.locator('#week-invite [data-plan-week]').click(); await check('plan my week'); await page.locator('#week-goals button').nth(0).click(); await page.locator('#week-goals button').nth(1).click(); await check('two goals'); await page.click('#week-save');
     await expect(page.locator('#week-steps')).toBeVisible(); await check('today with a week');
     await app.tab('plans'); await check('plans with a week');
     await page.click('#week-card [data-plan-week]'); await check('change my week');

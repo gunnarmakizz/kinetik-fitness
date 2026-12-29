@@ -24,9 +24,9 @@ import {
 } from './firebase.js';
 import { UNSENT_KEY, saveDoc, removeDoc, sendUnsent, watchForCrash } from './store.js';
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
-import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
+import { makeWeek, weekDays, sortGoals, aboutMix, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
-import { foodFacts } from './food-facts.js';
+import { foodFacts, foodNamed } from './food-facts.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
 import { SKIPS, STARTER_FOODS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
 import { OWN_SUPPLEMENT, factsFor, findSupplements, COMMON, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
@@ -233,7 +233,7 @@ function saveActiveSession() {
 }
 const loadActiveSession = (account) => sanitizeActiveSession(readPhoneObject(SESSION_KEY, account));
 
-// My week: the goal, and which of its workouts are done. The days and the place come from settings.
+// My week: the goal (also: a second one mixed in), and which of its workouts are done. The days and the place come from settings.
 // hidden: someone said "Not now", so Today stops asking.
 // own: the workouts someone chose, each with a copy of its exercises, so a deleted plan does not leave a hole
 function cleanOwnWeek(list) {
@@ -252,7 +252,7 @@ function cleanWeek(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const own = cleanOwnWeek(raw.own);
   if (!(own || PLAN_GOALS.some((g) => g.id === raw.goal)) || !Number.isInteger(raw.id)) return raw.hidden === true ? { hidden: true } : null;
-  return { id: raw.id, ...(own ? { own } : { goal: raw.goal }), done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
+  return { id: raw.id, ...(own ? { own } : { goal: raw.goal, ...(raw.also !== raw.goal && PLAN_GOALS.some((g) => g.id === raw.also) && { also: raw.also }) }), done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
 }
 const loadWeek = (account) => cleanWeek(readPhoneObject(WEEK_KEY, account));
 const keepWeek = (week) => writePhone(keyFor(WEEK_KEY), week ? JSON.stringify(week) : null);
@@ -392,7 +392,7 @@ const state = {
   ...DEFAULT_SETTINGS,
   ...startSettings?.values,
   feel: normalizeFeel(loadCheckIns()[dayKey()]), // easy | normal | push
-  planGoal: 'all',
+  planGoals: [], // none means all of them
   week: loadWeek(),
   recIndex: 0,
   customRoutines: [],
@@ -986,7 +986,7 @@ function myWeek() {
   if (state.week?.own) {
     return state.week.own.map((d, i) => ({ ...(getAllRoutines().find((r) => r.id === d.plan && planLifts(r).length) || d), id: `week-${i}`, week: i, fit: d.fit === true }));
   }
-  return state.week?.goal ? makeWeek(state.week.goal, state.weeklyGoal, state.equip).map((w) => ({ ...w, fit: true })) : [];
+  return state.week?.goal ? makeWeek(state.week.goal, state.weeklyGoal, state.equip, state.week.also).map((w) => ({ ...w, fit: true })) : [];
 }
 const copyOfPlan = (r) => ({ plan: r.id, name: String(r.name || 'Workout'), equip: r.equip, items: planLifts(r).map(({ id, sets, reps }) => ({ id, sets, reps })) });
 // Keep the copies in step with the plans they came from
@@ -1002,6 +1002,7 @@ function refreshOwnWeek() {
   if (weekSynced) saveWeek(state.week);
   else keepWeek(state.week);
 }
+const weekGoals = () => sortGoals([state.week?.goal, state.week?.also]);
 const weekDone = (days) => state.week.done.filter((n) => n < days);
 const nextInWeek = (week) => week.find((w) => !state.week.done.includes(w.week)) || week[0];
 // What Today offers: the next workout of the week, or a plan when there is no week
@@ -1035,7 +1036,7 @@ function renderWeek() {
   }
   const next = nextInWeek(week);
   const about = state.week.own ? `Built by you · ${week.length} workouts`
-    : `${PLAN_GOALS.find((g) => g.id === state.week.goal).name} · ${week.length} days · ${EQUIP_LABELS[state.equip]}`;
+    : `${weekGoals().map((id) => PLAN_GOALS.find((g) => g.id === id).name).join(' + ')} · ${week.length} days · ${EQUIP_LABELS[state.equip]}`;
   card.innerHTML = `<div class="row-between">
       <div><h3 class="title-md">My week</h3><p class="muted">${about}</p></div>
       <button type="button" data-plan-week class="btn btn-ghost btn-sm">Change</button>
@@ -1054,14 +1055,22 @@ function renderWeek() {
 const weekDlg = document.getElementById('week-dialog');
 let weekPick = {};
 function renderWeekPicks() {
-  const buttons = (key, list) => list.map(([value, name]) => `<button type="button" data-week-pick="${key}" value="${value}" aria-pressed="${weekPick[key] === value}" class="week-pick">${name}</button>`).join('');
-  document.getElementById('week-goals').innerHTML = buttons('goal', PLAN_GOALS.map((g) => [g.id, g.name]));
+  const buttons = (key, list) => list.map(([value, name]) => `<button type="button" data-week-pick="${key}" value="${value}" aria-pressed="${key === 'goals' ? weekPick.goals.includes(value) : weekPick[key] === value}" class="week-pick">${name}</button>`).join('');
+  document.getElementById('week-goals').innerHTML = buttons('goals', PLAN_GOALS.map((g) => [g.id, g.name]));
   document.getElementById('week-days').innerHTML = buttons('days', WEEK_DAYS.map((n) => [n, n]));
   document.getElementById('week-places').innerHTML = buttons('place', [['gym', 'Gym'], ['bw', 'Bodyweight']]);
+  renderWeekMix();
+}
+function renderWeekMix() {
+  const { goals, place } = weekPick;
+  const mix = document.getElementById('week-mix');
+  mix.hidden = goals.length < 2;
+  mix.textContent = goals.length < 2 ? '' : aboutMix(...goals, place);
+  document.getElementById('week-save').disabled = !goals.length;
 }
 function openWeekDialog() {
   const has = Boolean(state.week?.goal);
-  weekPick = { goal: has ? state.week.goal : 'muscle', days: weekDays(state.weeklyGoal), place: state.equip };
+  weekPick = { goals: has ? weekGoals() : [], days: weekDays(state.weeklyGoal), place: state.equip };
   document.getElementById('week-title').textContent = has ? 'Change my week' : 'Plan my week';
   document.getElementById('week-save').textContent = has ? 'Update my week' : 'Make my week';
   document.getElementById('week-stop').hidden = !has;
@@ -1073,8 +1082,11 @@ weekDlg.addEventListener('click', (e) => {
   const b = e.target.closest('.week-pick');
   if (!b) return;
   const key = b.dataset.weekPick;
-  weekPick[key] = key === 'days' ? Number(b.value) : b.value;
-  weekDlg.querySelectorAll(`[data-week-pick=${key}]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  // Up to two goals. A third takes the place of the one picked first.
+  if (key === 'goals') weekPick.goals = weekPick.goals.includes(b.value) ? weekPick.goals.filter((g) => g !== b.value) : [...weekPick.goals, b.value].slice(-2);
+  else weekPick[key] = key === 'days' ? Number(b.value) : b.value;
+  weekDlg.querySelectorAll(`[data-week-pick=${key}]`).forEach((x) => x.setAttribute('aria-pressed', String(key === 'goals' ? weekPick.goals.includes(x.value) : x === b)));
+  renderWeekMix();
 });
 // Each change to the week can be taken back for a few seconds
 function setWeek(week, settings, message) {
@@ -1093,12 +1105,14 @@ function setWeek(week, settings, message) {
   showToast(message, () => { if (owner === accountId) apply(before.week, before.settings); });
 }
 document.getElementById('week-save').addEventListener('click', () => {
-  const { goal, days, place } = weekPick;
+  const { days, place } = weekPick;
+  const [goal, also] = sortGoals(weekPick.goals);
+  if (!goal) return;
   const had = state.week?.goal ? state.week : null;
-  const sameWeek = had?.goal === goal && weekDays(state.weeklyGoal) === days;
+  const sameWeek = had && weekGoals().join() === sortGoals(weekPick.goals).join() && weekDays(state.weeklyGoal) === days;
   weekDlg.close();
   if (sameWeek && state.equip === place) return;
-  setWeek(sameWeek ? had : { id: Date.now(), goal, done: [] }, { weeklyGoal: days, equip: place }, had ? 'Your week is updated' : 'Your week is ready');
+  setWeek(sameWeek ? had : { id: Date.now(), goal, ...(also && { also }), done: [] }, { weeklyGoal: days, equip: place }, had ? 'Your week is updated' : 'Your week is ready');
 });
 document.getElementById('week-later').addEventListener('click', () => setWeek({ hidden: true }, {}, 'You can find it in Plans'));
 document.addEventListener('click', (e) => {
@@ -2041,13 +2055,13 @@ function renderPlans() {
   renderWeek();
   const chips = [{ id: 'all', name: 'All' }, ...PLAN_GOALS, { id: 'mine', name: 'My plans' }];
   document.getElementById('plans-filter-row').innerHTML = chips.map((c) => `
-    <button type="button" data-plan-goal="${c.id}" aria-pressed="${c.id === state.planGoal}" class="filter-chip">${c.name}</button>
+    <button type="button" data-plan-goal="${c.id}" aria-pressed="${c.id === 'all' ? !state.planGoals.length : state.planGoals.includes(c.id)}" class="filter-chip">${c.name}</button>
   `).join('');
 
   const all = getAllRoutines();
   const mine = { id: 'mine', name: 'My plans', about: 'Plans you made.', plans: all.filter((r) => r.isCustom) };
   const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id && fitsChoice(r)) }))]
-    .filter((g) => (state.planGoal === 'all' ? g.plans.length : g.id === state.planGoal));
+    .filter((g) => (state.planGoals.length ? state.planGoals.includes(g.id) : g.plans.length));
 
   document.getElementById('plans-groups').innerHTML = groups.map((g) => `
     <section class="stack-sm" aria-labelledby="plan-goal-${g.id}">
@@ -2065,8 +2079,10 @@ function renderPlans() {
 document.getElementById('plans-filter-row').addEventListener('click', (e) => {
   const b = e.target.closest('[data-plan-goal]');
   if (!b) return;
-  state.planGoal = b.dataset.planGoal;
+  const id = b.dataset.planGoal;
+  state.planGoals = id === 'all' ? [] : state.planGoals.includes(id) ? state.planGoals.filter((g) => g !== id) : [...state.planGoals, id];
   renderPlans();
+  document.querySelector(`[data-plan-goal="${id}"]`).focus();
 });
 // Starting a plan never throws away the workout in progress without asking
 const replaceDlg = document.getElementById('replace-dialog');
@@ -2294,12 +2310,13 @@ function foodParts(label) {
   const m = /^(.*\S) \(([^()]+)\)( × [\d.]+)?$/.exec(label);
   return m ? { name: m[1] + (m[3] || ''), serving: m[2] } : { name: label, serving: '' };
 }
-function foodRow(food, action) {
+function foodRow(food, action, withFacts = false) {
   const { name, serving } = foodParts(String(food.label || ''));
   const cal = Math.round(clampNum(food.calories, 0, 15000, 0));
   const pro = Math.round(clampNum(food.protein, 0, 1000, 0));
+  const text = `<span class="grow"><strong>${esc(name)}</strong><span class="muted tabular">${serving && `${esc(serving)} · `}${cal.toLocaleString()} calories · ${pro}g protein</span></span>`;
   return `<div>
-    <span class="grow"><strong>${esc(name)}</strong><span class="muted tabular">${serving && `${esc(serving)} · `}${cal.toLocaleString()} calories · ${pro}g protein</span></span>
+    ${withFacts && foodFacts(foodNamed(food.label)) ? `<button type="button" data-food-facts="${esc(food.label)}" aria-haspopup="dialog" class="row-btn grow">${text}<span class="chevron" aria-hidden="true">›</span></button>` : text}
     ${action}
   </div>`;
 }
@@ -2322,7 +2339,7 @@ function renderUsualFoods() {
     .filter((f) => suits(f, skips) && !known.has(foodParts(f.label).name.toLowerCase())).slice(0, 4 - mine.length);
   document.getElementById('usual-title').textContent = mine.length ? 'Your usual foods' : 'Quick add';
   document.getElementById('usual-list').innerHTML = [...mine, ...starters].map((f) => foodRow(f,
-    `<button type="button" data-preset="${esc(JSON.stringify(f))}" aria-label="Add ${esc(f.label)}" class="btn btn-ghost add-btn">+</button>`)).join('');
+    `<button type="button" data-preset="${esc(JSON.stringify(f))}" aria-label="Add ${esc(f.label)}" class="btn btn-ghost add-btn">+</button>`, true)).join('');
 }
 
 function renderFood() {
@@ -2450,11 +2467,11 @@ function renderFoodMatches(list) {
 // A food you logged before keeps its serving in its name, like "Salmon (2 × 4 oz cooked)"
 function listedFood(food) {
   if (!food?.mine) return food;
-  const [, name, serving] = food.name.match(/^(.+) \((?:[\d.]+ × )?(.+)\)$/) || [];
-  return FOODS.find((f) => f.name === name && f.serving === serving) || null;
+  return foodNamed(food.name);
 }
-document.getElementById('food-about').addEventListener('click', () => {
-  const food = listedFood(pickedFood);
+document.getElementById('food-about').insertAdjacentHTML('afterbegin', sproutSvg());
+document.getElementById('food-about').addEventListener('click', () => openFoodFacts(listedFood(pickedFood)));
+function openFoodFacts(food) {
   const facts = foodFacts(food);
   if (!facts) return;
   const field = (name) => document.getElementById(`food-${name}`);
@@ -2464,7 +2481,10 @@ document.getElementById('food-about').addEventListener('click', () => {
   field('rest').textContent = facts.rest;
   field('steps').innerHTML = facts.steps.map(([title, text]) => `<li>${title ? `<strong>${title}</strong>` : ''}${text}</li>`).join('');
   field('compare').hidden = !facts.compare.length;
-  field('amount').textContent = food.serving;
+  field('compare').querySelector('h2').textContent = food.parts ? 'What’s in it' : 'Same amount, side by side';
+  field('amount').textContent = food.parts ? '' : food.serving;
+  field('note').hidden = !facts.note;
+  field('note').textContent = facts.note;
   field('rows').innerHTML = facts.compare.map((r) => `<tr${r.mine ? ' class="mine"' : ''}><th scope="row">${r.label}${r.mine ? ' (yours)' : ''}</th><td>${r.calories}</td><td>${r.protein}g</td></tr>`).join('');
   field('limits').hidden = !facts.limits.length;
   field('limits').innerHTML = facts.limits.map((text) => `<p>${text}</p>`).join('');
@@ -2475,7 +2495,7 @@ document.getElementById('food-about').addEventListener('click', () => {
   const dialog = document.getElementById('food-dialog');
   dialog.showModal();
   dialog.querySelector('.dialog-body').scrollTop = 0;
-});
+}
 
 function renderServing() {
   document.getElementById('serving-row').hidden = !pickedFood;
@@ -2565,6 +2585,8 @@ document.getElementById('meal-form').addEventListener('submit', async (e) => {
   if (ok && document.getElementById('meal-label').value === typed) resetMealForm();
 });
 document.getElementById('usual-list').addEventListener('click', async (e) => {
+  const about = e.target.closest('[data-food-facts]');
+  if (about) { openFoodFacts(foodNamed(about.dataset.foodFacts)); return; }
   const b = e.target.closest('[data-preset]');
   if (!b || b.disabled) return;
   b.disabled = true;

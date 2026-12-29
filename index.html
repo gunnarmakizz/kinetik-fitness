@@ -228,7 +228,7 @@
           <div id="usual-foods" class="stack-sm">
             <div class="row-between">
               <h3 id="usual-title">Quick add</h3>
-              <span class="muted">One tap adds it</span>
+              <span class="muted">Tap + to add</span>
             </div>
             <div id="usual-list" class="item-list"></div>
           </div>
@@ -573,7 +573,9 @@
     <div class="dialog-body stack">
       <div class="stack-sm">
         <h2 id="week-goal-label" class="week-question">What do you want?</h2>
+        <p class="muted">Pick one, or two to combine them.</p>
         <div id="week-goals" class="week-picks" role="group" aria-labelledby="week-goal-label"></div>
+        <p id="week-mix" class="week-mix" aria-live="polite" hidden></p>
       </div>
       <div class="stack-sm">
         <h2 id="week-days-label" class="week-question">How many days a week?</h2>
@@ -722,6 +724,7 @@
           <thead><tr><th id="food-amount" scope="col"></th><th scope="col">Calories</th><th scope="col">Protein</th></tr></thead>
           <tbody id="food-rows"></tbody>
         </table>
+        <p id="food-note" class="muted"></p>
       </div>
       <div id="food-limits" class="food-box"></div>
       <p id="food-watch-row" class="guide-watch"><strong>Watch out:</strong> <span id="food-watch"></span></p>

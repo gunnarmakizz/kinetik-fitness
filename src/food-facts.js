@@ -302,40 +302,87 @@ export const HIGH = {
 
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 const upper = (text) => text[0].toUpperCase() + text.slice(1);
-const share = (percent) => (percent >= 100 ? 'at least a full day’s worth' : `about ${percent}% of a day’s worth`);
+// Close to 100% is "about", because the same food lands a little over or under it from one test to the next
+const share = (percent) => (percent >= 120 ? 'at least a full day’s worth' : percent >= 100 ? 'about a full day’s worth' : `about ${percent}% of a day’s worth`);
 const HIGH_LINE = 20; // The FDA calls 20% or more of a day's worth "high"
 
-// The card for one food from the list, or null when there is nothing solid to say
+// Quick add meals. Protein powder and granola differ by brand, so none of their vitamins are counted.
+const part = (label, name, serving, count = 1) => [label, name, serving, count];
+export const MEALS = {
+  'Protein Shake (1 oz whey, 1 cup skim milk)': {
+    where: 'in one shake.', note: 'Protein powder differs by brand, so its vitamins aren’t counted here.',
+    parts: [part('Whey, 1 oz', 'Whey protein powder', '1 oz'), part('Skim milk, 1 cup', 'Skim milk', '1 cup')]
+  },
+  'Yogurt Bowl (6 oz Greek yogurt, 1/2 cup blueberries, 1/4 cup granola)': {
+    where: 'in one bowl.', note: 'Granola differs by brand, so its vitamins aren’t counted here.',
+    parts: [part('Greek yogurt, 6 oz', 'Greek yogurt, nonfat plain', '6 oz container'), part('Blueberries, 1/2 cup', 'Blueberries', '1 cup', 0.5), part('Granola, 1/4 cup', 'Granola', '1/2 cup', 0.5)]
+  },
+  'Eggs & Toast (2 scrambled eggs, 2 slices)': {
+    where: 'in one meal.', limits: { satfat: 27, sodium: 24 }, // from the whole plate, small amounts included
+    parts: [part('2 scrambled eggs', 'Scrambled eggs or omelet', '2 eggs'), part('2 slices of toast', 'Whole wheat bread', '1 slice', 2)]
+  },
+  'Chicken & Rice (4 oz chicken, 1 cup rice)': {
+    where: 'in one meal.',
+    parts: [part('Chicken breast, 4 oz', 'Chicken breast', '4 oz cooked'), part('White rice, 1 cup', 'White rice', '1 cup cooked')]
+  }
+};
+// Quick add uses a full cup, and the list has half of one
+const SAME_FOOD = { 'Lentils (1 cup cooked)': 'Lentils (1/2 cup cooked)', 'Edamame (1 cup shelled)': 'Edamame (1/2 cup shelled)' };
+const listed = (name, serving) => FOODS.find((f) => f.name === name && f.serving === serving);
+// The food or meal behind a logged name, such as "Salmon (2 × 4 oz cooked)" or "Salmon (4 oz cooked) × 2"
+export function foodNamed(label) {
+  const once = String(label ?? '').replace(/ × [\d.]+$/, '');
+  if (Object.hasOwn(MEALS, once)) {
+    const parts = MEALS[once].parts.map(([title, name, serving, count]) => ({ title, count, food: listed(name, serving) }));
+    return { ...MEALS[once], name: once.split(' (')[0], parts, protein: parts.reduce((n, p) => n + Math.round(p.food.protein * p.count), 0) };
+  }
+  const [, name, serving] = (Object.hasOwn(SAME_FOOD, once) ? SAME_FOOD[once] : once).match(/^(.+) \((?:[\d.]+ × )?(.+)\)$/) || [];
+  return listed(name, serving) || null;
+}
+const kindOf = (name) => Object.values(KINDS).find((k) => k.foods.includes(name));
+// How much of a day's worth is in a food, or in everything in a meal together
+function percents(food) {
+  if (!food.parts) return Object.entries(HIGH[`${food.name}|${food.serving}`] || {});
+  const sum = {};
+  for (const { food: f, count } of food.parts) {
+    for (const [key, percent] of Object.entries(HIGH[`${f.name}|${f.serving}`] || {})) if (NUTRIENTS[key]) sum[key] = (sum[key] || 0) + percent * count;
+  }
+  return [...Object.entries(sum).map(([key, n]) => [key, Math.floor(n)]).filter(([, n]) => n >= 10).sort((a, b) => b[1] - a[1]), ...Object.entries(food.limits || {})];
+}
+
+// The card for one food from the list or one quick add meal, or null when there is nothing solid to say
 export function foodFacts(food) {
-  const kind = food && Object.values(KINDS).find((k) => k.foods.includes(food.name));
-  if (!kind) return null;
-  const all = Object.entries(HIGH[`${food.name}|${food.serving}`] || {});
+  const kinds = food ? (food.parts ? food.parts.map((p) => p.food.name) : [food.name]).map(kindOf).filter(Boolean) : [];
+  if (!kinds.length) return null;
+  const facts = kinds.flatMap((k) => k.facts).filter(([text], i, every) => every.findIndex((x) => x[0] === text) === i);
+  const all = percents(food);
   const inside = all.filter(([key]) => NUTRIENTS[key]);
   const high = inside.filter(([, percent]) => percent >= HIGH_LINE);
   const named = (high.length ? high : inside).slice(0, 3);
   const protein = Math.round(food.protein);
   const names = list(named.map(([key]) => NUTRIENTS[key].name));
-  const lead = high.length ? `High in ${names}` : protein >= 10 ? `${protein} grams of protein` : names ? `Has some ${names}` : kind.lead;
+  const lead = high.length ? `High in ${names}` : protein >= 10 ? `${protein} grams of protein` : names ? `Has some ${names}` : kinds[0].lead;
   if (!lead) return null;
   const limits = all.filter(([key, percent]) => !NUTRIENTS[key] && percent >= HIGH_LINE)
     .map(([key, percent]) => `${key === 'sodium' ? 'Sodium (salt)' : 'Saturated fat'}: about ${percent}% of the daily limit`);
   const steps = [
     ...(protein >= 10 ? [[`Protein, ${protein} grams`, 'Your body uses it to build and keep muscle, bone and skin.']] : []),
     ...inside.slice(0, 3).map(([key, percent]) => [`${upper(NUTRIENTS[key].name)}, ${share(percent)}`, NUTRIENTS[key].does]),
-    ...kind.facts.map(([text]) => ['', text])
+    ...facts.map(([text]) => ['', text])
   ];
   const has = (key) => inside.some(([k, percent]) => k === key && percent >= HIGH_LINE);
   const watch = [
-    kind.watch,
+    ...kinds.map((k) => k.watch),
     has('vitK') && ['vitamin K can affect blood thinners. If you take one, ask your doctor how much is right for you.', NUTRIENTS.vitK.source],
     has('potassium') && ['some people with kidney disease need to limit potassium. Your doctor can tell you.', NUTRIENTS.potassium.source]
   ].filter(Boolean);
-  const sources = [USDA, ...(all.length ? [DAILY] : []), ...(protein >= 10 ? [PROTEIN] : []), ...inside.slice(0, 3).map(([key]) => NUTRIENTS[key].source), ...kind.facts.map(([, source]) => source), ...watch.map(([, source]) => source)];
-  const similar = (SETS.find((set) => set.includes(food.name)) || []).map((name) => FOODS.find((f) => f.name === name && f.serving === food.serving)).filter(Boolean);
+  const sources = [USDA, ...(all.length ? [DAILY] : []), ...(protein >= 10 ? [PROTEIN] : []), ...inside.slice(0, 3).map(([key]) => NUTRIENTS[key].source), ...facts.map(([, source]) => source), ...watch.map(([, source]) => source)];
+  const similar = food.parts ? [] : (SETS.find((set) => set.includes(food.name)) || []).map((name) => FOODS.find((f) => f.name === name && f.serving === food.serving)).filter(Boolean);
   return {
-    lead, rest: lead === kind.lead ? '' : `in ${food.serving}.`, high, steps, limits,
-    watch: watch.map(([text], i) => (i ? upper(text) : text)).join(' '),
-    compare: similar.length > 1 ? similar.map((f) => ({ label: shortName(f.name), calories: f.calories, protein: Math.round(f.protein), mine: f.name === food.name })) : [],
+    lead, rest: lead === kinds[0].lead ? '' : food.where || `in ${food.serving}.`, high, steps, limits,
+    watch: watch.map(([text], i) => (i ? upper(text) : text)).join(' ').replace(/^cook it/, food.parts ? 'cook the chicken' : '$&'),
+    note: food.note || '',
+    compare: food.parts ? food.parts.map((p) => ({ label: p.title, calories: Math.round(p.food.calories * p.count), protein: Math.round(p.food.protein * p.count), mine: false })) : similar.length > 1 ? similar.map((f) => ({ label: shortName(f.name), calories: f.calories, protein: Math.round(f.protein), mine: f.name === food.name })) : [],
     sources: sources.filter(([, url], i) => sources.findIndex((x) => x[1] === url) === i)
   };
 }

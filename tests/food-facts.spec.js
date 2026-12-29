@@ -1,6 +1,7 @@
 import { test, expect, person } from './helpers.js';
 import { FOODS } from '../src/foods.js';
-import { KINDS, NUTRIENTS, HIGH, foodFacts } from '../src/food-facts.js';
+import { KINDS, NUTRIENTS, HIGH, MEALS, foodFacts, foodNamed } from '../src/food-facts.js';
+import { STARTER_FOODS, AFTER_FOODS } from '../src/after.js';
 
 const food = (name, serving) => FOODS.find((f) => f.name === name && (!serving || f.serving === serving));
 const facts = (name, serving) => foodFacts(food(name, serving));
@@ -85,4 +86,68 @@ test('About this food opens the facts and never gets in the way', async ({ page,
   await expect(page.locator('#food-about')).toBeHidden();
   await page.fill('#meal-label', 'Grandma’s salmon');
   await expect(page.locator('#food-about')).toBeHidden();
+});
+
+test('every quick add food has facts that add up', () => {
+  for (const f of new Set([...STARTER_FOODS, ...AFTER_FOODS])) expect(foodFacts(foodNamed(f.label)), f.label).toBeTruthy();
+  for (const [label, meal] of Object.entries(MEALS)) {
+    const f = [...STARTER_FOODS, ...AFTER_FOODS].find((x) => x.label === label);
+    const c = foodFacts(foodNamed(label));
+    // What is in it adds up to the numbers on the row
+    expect(c.compare.reduce((n, r) => n + r.calories, 0), label).toBe(f.calories);
+    expect(c.compare.reduce((n, r) => n + r.protein, 0), label).toBe(f.protein);
+    expect(c.steps[0][0], label).toBe(`Protein, ${f.protein} grams`);
+    expect(c.watch, label).not.toContain('cook it');
+    for (const [, name, serving] of meal.parts) expect(food(name, serving), name).toBeTruthy();
+    for (const [, percent] of c.high) expect(percent, label).toBeGreaterThanOrEqual(20);
+    for (const [, url] of c.sources) expect(url, label).toMatch(LINK);
+    expect(`${c.lead} ${c.rest} ${c.steps.flat().join(' ')} ${c.note} ${c.watch}`, label).not.toMatch(/undefined|\bNaN\b|you should|\bavoid\b/i);
+  }
+  const lead = (start) => foodFacts(foodNamed(Object.keys(MEALS).find((l) => l.startsWith(start)))).lead;
+  // Powders and granola differ by brand, so none of their vitamins are counted
+  expect(lead('Protein Shake')).toBe('High in vitamin B12 and calcium');
+  expect(lead('Yogurt')).toBe('High in vitamin B12 and selenium');
+  // Chicken & Rice has close to a day of niacin, and other USDA entries for chicken land a little under it
+  const rice = foodFacts(foodNamed('Chicken & Rice (4 oz chicken, 1 cup rice)'));
+  expect(rice.steps.map(([title]) => title)).toContain('Niacin, about a full day’s worth');
+  expect(facts('Beef liver').steps.map(([title]) => title)).toContain('Vitamin B12, at least a full day’s worth');
+  // Logged more than once, or typed by hand
+  expect(foodNamed('Salmon (2 × 4 oz cooked)').name).toBe('Salmon');
+  expect(foodNamed('Salmon (4 oz cooked) × 2').name).toBe('Salmon');
+  for (const typed of ['Salmon', 'Grandma’s salmon (4 oz cooked)', '', undefined]) expect(foodNamed(typed), typed).toBeNull();
+});
+
+test('tapping a quick add food opens Sprout, and + still adds it', async ({ page, app }) => {
+  await app.signIn(person('quickfacts'));
+  await app.tab('food');
+  const row = page.locator('#usual-list > div').filter({ hasText: 'Eggs & Toast' }).or(page.locator('#usual-list > div').filter({ hasText: 'Yogurt Bowl' })).first();
+  await row.locator('[data-food-facts]').click();
+  await expect(page.locator('#food-title')).toHaveText('Yogurt Bowl');
+  await expect(page.locator('#food-art .sprout')).toBeVisible();
+  await expect(page.locator('#food-compare h2')).toHaveText('What’s in it');
+  await expect(page.locator('#food-rows tr')).toHaveCount(3);
+  await expect(page.locator('#food-compare')).toContainText('differs by brand');
+  await page.setViewportSize({ width: 360, height: 640 });
+  expect(await page.locator('#food-dialog .dialog-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.click('#food-dialog .icon-close');
+  await expect(row.locator('[data-food-facts]')).toBeFocused();
+  // Looking adds nothing
+  await expect(page.locator('#meal-list')).not.toContainText('Yogurt');
+  await row.locator('[data-preset]').click();
+  await expect(page.locator('#meal-list')).toContainText('Yogurt Bowl');
+  // The facts are still there once it is one of your usual foods, and a food you typed has none
+  await page.fill('#meal-label', 'Grandma’s <b>soup</b>');
+  await page.fill('#meal-cal', '200');
+  await page.fill('#meal-p', '9');
+  await page.click('.meal-submit-btn');
+  const mine = page.locator('#usual-list > div').filter({ hasText: 'soup' });
+  await expect(mine).toContainText('Grandma’s <b>soup</b>');
+  await expect(mine.locator('[data-food-facts]')).toHaveCount(0);
+  await expect(page.locator('#usual-list [data-food-facts]').filter({ hasText: 'Yogurt Bowl' })).toBeVisible();
+  // The side by side is back for a single food
+  await pick(page, 'ground beef 80');
+  await expect(page.locator('#food-about .sprout')).toBeVisible();
+  await page.click('#food-about');
+  await expect(page.locator('#food-compare h2')).toHaveText('Same amount, side by side');
+  await expect(page.locator('#food-compare')).not.toContainText('differs by brand');
 });
