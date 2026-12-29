@@ -233,6 +233,20 @@ test('changing the weekly goal does not rewrite a streak', async ({ page, site }
   await expect(page.locator('#tab-plusultra')).toBeVisible();
 });
 
+test('every kind of training has exercises, and common names find them', async ({ page, app }) => {
+  const { EXERCISES, MUSCLES } = await import('../src/data.js');
+  for (const key of ['id', 'name']) expect(new Set(EXERCISES.map((e) => e[key])).size).toBe(EXERCISES.length);
+  // Each muscle has a choice with no equipment, with dumbbells and at the gym
+  const gaps = MUSCLES.flatMap((m) => ['bw', 'db', 'gym'].filter((q) => !EXERCISES.some((e) => e.muscle === m && e.equip === q)).map((q) => `${m} ${q}`));
+  expect(gaps).toEqual([]);
+  await page.click('#own-workout-btn');
+  const names = page.locator('#picker-list strong');
+  for (const [text, name] of [['sit to stand', 'Chair Squat'], ['seated leg curl', 'Seated Leg Curl'], ['lying leg curl', 'Leg Curl'], ['ez bar curl', 'Barbell Curl'], ['one leg squat', 'Pistol Squat'], ['skipping', 'Jump Rope (jumps)'], ['beginner', 'Wall Push-Up']]) {
+    await page.fill('#picker-search', text);
+    await expect(names.first()).toHaveText(name);
+  }
+});
+
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
   const { FOODS } = await import('../src/foods.js');
   expect(FOODS.length).toBeGreaterThan(500);
