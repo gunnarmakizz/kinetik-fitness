@@ -779,6 +779,10 @@ function getTarget(exId, defaultReps = 8) {
   return { w, r };
 }
 
+// What the chosen equipment allows: a gym has everything, dumbbells also cover bodyweight
+const TIERS = ['bw', 'db', 'gym'];
+const canDo = (equip) => TIERS.indexOf(equip) <= TIERS.indexOf(state.equip);
+
 function getFilteredRoutines() {
   const all = getAllRoutines();
   const match = all.filter((r) => r.equip === state.equip);
@@ -843,6 +847,11 @@ document.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('cli
   state.recIndex = 0;
   persistSettings({ equip: b.dataset.equip });
   renderToday();
+  renderPlans();
+  if (pickerDlg.open) {
+    renderPickerList();
+    document.getElementById('picker-list').scrollTop = 0;
+  }
 }));
 function updateCheckInUI(checkIns = loadCheckIns()) {
   const streak = getStreak(checkIns);
@@ -1384,15 +1393,18 @@ function renderPickerList() {
   const typed = pickerSearch.value.trim().replace(/\s+/g, ' ');
   // Leaves room for the results above the phone's keyboard
   document.getElementById('picker-filters').hidden = Boolean(typed);
+  document.getElementById('picker-equip').hidden = Boolean(typed);
   document.getElementById('picker-list').innerHTML = exerciseChoices(typed, pickerMuscle);
 }
 
-// Matching exercises, then the typed text itself when nothing has that name
+// Matching exercises, then the typed text itself when nothing has that name.
+// Typing searches everything. Browsing shows what the chosen equipment allows, plus the person's own.
 function exerciseChoices(typed, muscle = 'All') {
   const words = searchWords(typed);
   const all = getAllExercises();
   const list = all
     .filter((ex) => muscle === 'All' || ex.muscle === muscle)
+    .filter((ex) => typed || !ex.equip || canDo(ex.equip))
     .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle}`), ex])
     .filter(([rank]) => rank >= 0)
     .sort((a, b) => a[0] - b[0])
@@ -1401,7 +1413,7 @@ function exerciseChoices(typed, muscle = 'All') {
     ? typed[0].toUpperCase() + typed.slice(1) : '';
   return list.map((ex) => `
     <button type="button" data-pick-ex="${esc(ex.id)}">
-      <span><strong>${esc(ex.name)}</strong><span class="muted">${esc(ex.muscle)}</span></span>
+      <span><strong>${esc(ex.name)}</strong><span class="muted">${esc(ex.muscle)}${ex.needs ? ` · needs ${ex.needs}` : ''}</span></span>
       <span class="picker-add">+ Add</span>
     </button>
   `).join('') + (own ? `
@@ -1510,7 +1522,7 @@ function renderPlans() {
 
   const all = getAllRoutines();
   const mine = { id: 'mine', name: 'My plans', about: 'Plans you made.', plans: all.filter((r) => r.isCustom) };
-  const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id) }))]
+  const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id && canDo(r.equip)) }))]
     .filter((g) => (state.planGoal === 'all' ? g.plans.length : g.id === state.planGoal));
 
   document.getElementById('plans-groups').innerHTML = groups.map((g) => `

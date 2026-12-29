@@ -1,14 +1,14 @@
 export const EXERCISES = [
   { id: 'bench', name: 'Barbell Bench Press', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: true, inc: 5, rest: 150 },
   { id: 'incline_db', name: 'Incline Dumbbell Press', muscle: 'Chest', pattern: 'Push', equip: 'db', barbell: false, inc: 5, rest: 90 },
-  { id: 'pushup', name: 'Weighted / Tempo Push-Up', muscle: 'Chest', pattern: 'Push', equip: 'bw', barbell: false, inc: 0, rest: 60, also: 'pushup' },
+  { id: 'pushup', name: 'Push-Up', muscle: 'Chest', pattern: 'Push', equip: 'bw', barbell: false, inc: 0, rest: 60, also: 'pushup weighted tempo' },
   { id: 'ohp', name: 'Overhead Press', muscle: 'Shoulders', pattern: 'Push', equip: 'gym', barbell: true, inc: 2.5, rest: 120, also: 'ohp military barbell shoulder' },
   { id: 'db_ohp', name: 'Seated Dumbbell Shoulder Press', muscle: 'Shoulders', pattern: 'Push', equip: 'db', barbell: false, inc: 2.5, rest: 90 },
   { id: 'pike_pushup', name: 'Pike Push-Up', muscle: 'Shoulders', pattern: 'Push', equip: 'bw', barbell: false, inc: 0, rest: 75, also: 'pushup' },
   { id: 'lat_raise', name: 'Lateral Raise', muscle: 'Shoulders', pattern: 'Push', equip: 'db', barbell: false, inc: 2.5, rest: 60 },
   { id: 'row', name: 'Barbell Bent-Over Row', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: true, inc: 5, rest: 120, also: 'barbell' },
   { id: 'db_row', name: 'One-Arm Dumbbell Row', muscle: 'Back', pattern: 'Pull', equip: 'db', barbell: false, inc: 5, rest: 90 },
-  { id: 'pullup', name: 'Pull-Up / Assisted Pull-Up', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 2.5, rest: 120, also: 'pullup' },
+  { id: 'pullup', name: 'Pull-Up / Assisted Pull-Up', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 2.5, rest: 120, needs: 'a pull-up bar', also: 'pullup' },
   { id: 'lat_pull', name: 'Lat Pulldown', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: false, inc: 5, rest: 90 },
   { id: 'squat', name: 'Back Squat', muscle: 'Quads', pattern: 'Squat', equip: 'gym', barbell: true, inc: 5, rest: 180, also: 'barbell' },
   { id: 'goblet', name: 'Goblet Squat', muscle: 'Quads', pattern: 'Squat', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'kettlebell dumbbell' },
@@ -20,14 +20,14 @@ export const EXERCISES = [
   { id: 'curl', name: 'Dumbbell Bicep Curl', muscle: 'Arms', pattern: 'Pull', equip: 'db', barbell: false, inc: 2.5, rest: 60, also: 'biceps arm' },
   { id: 'tricep_push', name: 'Cable Tricep Pushdown', muscle: 'Arms', pattern: 'Push', equip: 'gym', barbell: false, inc: 2.5, rest: 60, also: 'triceps press down' },
   { id: 'calf_raise', name: 'Standing Calf Raise', muscle: 'Calves', pattern: 'Squat', equip: 'bw', barbell: false, inc: 5, rest: 60 },
-  { id: 'plank', name: 'Weighted Plank (seconds)', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 60, also: 'abs' },
-  { id: 'hanging_leg', name: 'Hanging Knee Raise', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 60, also: 'abs' },
+  { id: 'plank', name: 'Plank (seconds)', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 60, also: 'abs weighted' },
+  { id: 'hanging_leg', name: 'Hanging Knee Raise', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 60, needs: 'a pull-up bar', also: 'abs' },
   { id: 'incline_bench', name: 'Incline Barbell Bench Press', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: true, inc: 5, rest: 90 },
   { id: 'db_bench', name: 'Dumbbell Bench Press', muscle: 'Chest', pattern: 'Push', equip: 'db', barbell: false, inc: 5, rest: 90 },
   { id: 'machine_press', name: 'Machine Chest Press', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: false, inc: 5, rest: 90 },
   { id: 'cable_fly', name: 'Cable Chest Fly', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: false, inc: 2.5, rest: 90, also: 'flye crossover' },
   { id: 'pec_deck', name: 'Machine Chest Fly', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: false, inc: 5, rest: 90, also: 'pec deck flye' },
-  { id: 'dip', name: 'Dip', muscle: 'Chest', pattern: 'Push', equip: 'bw', barbell: false, inc: 2.5, rest: 90, also: 'triceps' },
+  { id: 'dip', name: 'Dip', muscle: 'Chest', pattern: 'Push', equip: 'bw', barbell: false, inc: 2.5, rest: 90, needs: 'dip bars', also: 'triceps' },
   { id: 'machine_ohp', name: 'Machine Shoulder Press', muscle: 'Shoulders', pattern: 'Push', equip: 'gym', barbell: false, inc: 5, rest: 90 },
   { id: 'arnold_press', name: 'Arnold Press', muscle: 'Shoulders', pattern: 'Push', equip: 'db', barbell: false, inc: 2.5, rest: 90, also: 'dumbbell' },
   { id: 'front_raise', name: 'Front Raise', muscle: 'Shoulders', pattern: 'Push', equip: 'db', barbell: false, inc: 2.5, rest: 90 },
@@ -38,9 +38,9 @@ export const EXERCISES = [
   { id: 'cable_row', name: 'Seated Cable Row', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: false, inc: 5, rest: 90 },
   { id: 'machine_row', name: 'Machine Row', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: false, inc: 5, rest: 90 },
   { id: 'tbar_row', name: 'T-Bar Row', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: false, inc: 5, rest: 90, also: 'tbar' },
-  { id: 'chinup', name: 'Chin-Up', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 2.5, rest: 90, also: 'chinup' },
-  { id: 'inverted_row', name: 'Inverted Row', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'bodyweight' },
-  { id: 'back_extension', name: 'Back Extension', muscle: 'Back', pattern: 'Hinge', equip: 'bw', barbell: false, inc: 5, rest: 90, also: 'hyperextension' },
+  { id: 'chinup', name: 'Chin-Up', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 2.5, rest: 90, needs: 'a pull-up bar', also: 'chinup' },
+  { id: 'inverted_row', name: 'Inverted Row', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 0, rest: 90, needs: 'a low bar', also: 'bodyweight' },
+  { id: 'back_extension', name: 'Back Extension', muscle: 'Back', pattern: 'Hinge', equip: 'bw', barbell: false, inc: 5, rest: 90, needs: 'a back extension bench', also: 'hyperextension' },
   { id: 'leg_press', name: 'Leg Press', muscle: 'Quads', pattern: 'Squat', equip: 'gym', barbell: false, inc: 10, rest: 90, also: 'machine' },
   { id: 'front_squat', name: 'Front Squat', muscle: 'Quads', pattern: 'Squat', equip: 'gym', barbell: true, inc: 5, rest: 90 },
   { id: 'hack_squat', name: 'Hack Squat', muscle: 'Quads', pattern: 'Squat', equip: 'gym', barbell: false, inc: 10, rest: 90, also: 'machine' },
@@ -70,7 +70,7 @@ export const EXERCISES = [
   { id: 'cable_crunch', name: 'Cable Crunch', muscle: 'Core', pattern: 'Core', equip: 'gym', barbell: false, inc: 5, rest: 90, also: 'abs' },
   { id: 'russian_twist', name: 'Russian Twist', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 2.5, rest: 90, also: 'abs obliques' },
   { id: 'leg_raise', name: 'Lying Leg Raise', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'abs' },
-  { id: 'ab_wheel', name: 'Ab Wheel Rollout', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'abs' },
+  { id: 'ab_wheel', name: 'Ab Wheel Rollout', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 90, needs: 'an ab wheel', also: 'abs' },
   { id: 'burpee', name: 'Burpee', muscle: 'Core', pattern: 'Core', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'cardio full body' },
   { id: 'farmer_carry', name: "Farmer's Carry (steps)", muscle: 'Core', pattern: 'Core', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'farmers walk' },
   { id: 'decline_bench', name: 'Decline Bench Press', muscle: 'Chest', pattern: 'Push', equip: 'gym', barbell: true, inc: 5, rest: 90, also: 'barbell' },
@@ -111,13 +111,13 @@ export const EXERCISES = [
   { id: 'close_pulldown', name: 'Close-Grip Lat Pulldown', muscle: 'Back', pattern: 'Pull', equip: 'gym', barbell: false, inc: 5, rest: 90, also: 'narrow neutral v-bar' },
   { id: 'rack_pull', name: 'Rack Pull', muscle: 'Back', pattern: 'Hinge', equip: 'gym', barbell: true, inc: 5, rest: 90, also: 'barbell partial deadlift traps' },
   { id: 'renegade_row', name: 'Renegade Row', muscle: 'Back', pattern: 'Pull', equip: 'db', barbell: false, inc: 2.5, rest: 90, also: 'plank dumbbell core' },
-  { id: 'dead_hang', name: 'Dead Hang (seconds)', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'grip bar forearms' },
+  { id: 'dead_hang', name: 'Dead Hang (seconds)', muscle: 'Back', pattern: 'Pull', equip: 'bw', barbell: false, inc: 0, rest: 90, needs: 'a pull-up bar', also: 'grip bar forearms' },
   { id: 'chair_squat', name: 'Chair Squat', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'sit to stand box easier beginner' },
   { id: 'db_lunge', name: 'Dumbbell Lunge', muscle: 'Quads', pattern: 'Squat', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'forward' },
   { id: 'sumo_squat', name: 'Dumbbell Sumo Squat', muscle: 'Quads', pattern: 'Squat', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'plie wide inner thigh' },
   { id: 'lateral_lunge', name: 'Lateral Lunge', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 5, rest: 90, also: 'side inner thigh cossack' },
   { id: 'jump_squat', name: 'Jump Squat', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'squat jump plyo cardio' },
-  { id: 'box_jump', name: 'Box Jump', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'plyo cardio' },
+  { id: 'box_jump', name: 'Box Jump', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, needs: 'a sturdy box', also: 'plyo cardio' },
   { id: 'pistol_squat', name: 'Pistol Squat', muscle: 'Quads', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'single one leg' },
   { id: 'seated_leg_curl', name: 'Seated Leg Curl', muscle: 'Hamstrings', pattern: 'Hinge', equip: 'gym', barbell: false, inc: 5, rest: 90, also: 'hamstring machine' },
   { id: 'db_deadlift', name: 'Dumbbell Deadlift', muscle: 'Hamstrings', pattern: 'Hinge', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'beginner' },
@@ -129,7 +129,7 @@ export const EXERCISES = [
   { id: 'db_calf', name: 'Dumbbell Calf Raise', muscle: 'Calves', pattern: 'Squat', equip: 'db', barbell: false, inc: 5, rest: 90, also: 'standing' },
   { id: 'press_calf', name: 'Leg Press Calf Raise', muscle: 'Calves', pattern: 'Squat', equip: 'gym', barbell: false, inc: 10, rest: 90, also: 'machine calf press' },
   { id: 'single_calf', name: 'Single-Leg Calf Raise', muscle: 'Calves', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'one' },
-  { id: 'jump_rope', name: 'Jump Rope (jumps)', muscle: 'Calves', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'skipping cardio' },
+  { id: 'jump_rope', name: 'Jump Rope (jumps)', muscle: 'Calves', pattern: 'Squat', equip: 'bw', barbell: false, inc: 0, rest: 90, needs: 'a rope', also: 'skipping cardio' },
   { id: 'diamond_pushup', name: 'Diamond Push-Up', muscle: 'Arms', pattern: 'Push', equip: 'bw', barbell: false, inc: 0, rest: 90, also: 'pushup triceps close grip narrow' },
   { id: 'rope_pushdown', name: 'Rope Pushdown', muscle: 'Arms', pattern: 'Push', equip: 'gym', barbell: false, inc: 2.5, rest: 90, also: 'triceps tricep cable press down' },
   { id: 'cable_tri_ext', name: 'Cable Overhead Tricep Extension', muscle: 'Arms', pattern: 'Push', equip: 'gym', barbell: false, inc: 2.5, rest: 90, also: 'triceps rope' },
@@ -277,7 +277,7 @@ export const BUILT_IN_ROUTINES = [
     items: [
       { id: 'split_squat', sets: 3, reps: 10 },
       { id: 'pushup', sets: 3, reps: 12 },
-      { id: 'pullup', sets: 3, reps: 8 },
+      { id: 'superman', sets: 3, reps: 12 },
       { id: 'pike_pushup', sets: 2, reps: 10 },
       { id: 'plank', sets: 3, reps: 45 }
     ]
@@ -308,6 +308,90 @@ export const BUILT_IN_ROUTINES = [
       { id: 'db_ohp', sets: 3, reps: 12 },
       { id: 'db_rdl', sets: 3, reps: 15 },
       { id: 'pushup', sets: 3, reps: 12 }
+    ]
+  },
+  {
+    id: 'bw_starter',
+    name: 'Bodyweight Starter',
+    goal: 'lose',
+    equip: 'bw',
+    estMin: 20,
+    items: [
+      { id: 'chair_squat', sets: 3, reps: 10 },
+      { id: 'wall_pushup', sets: 3, reps: 10 },
+      { id: 'glute_bridge', sets: 3, reps: 12 },
+      { id: 'bird_dog', sets: 3, reps: 10 },
+      { id: 'knee_plank', sets: 3, reps: 20 }
+    ]
+  },
+  {
+    id: 'bw_upper',
+    name: 'Bodyweight Upper Body',
+    goal: 'muscle',
+    equip: 'bw',
+    estMin: 35,
+    items: [
+      { id: 'pushup', sets: 4, reps: 12 },
+      { id: 'pike_pushup', sets: 3, reps: 8 },
+      { id: 'diamond_pushup', sets: 3, reps: 8 },
+      { id: 'superman', sets: 3, reps: 12 },
+      { id: 'shoulder_tap', sets: 3, reps: 20 }
+    ]
+  },
+  {
+    id: 'bw_legs',
+    name: 'Bodyweight Legs & Core',
+    goal: 'muscle',
+    equip: 'bw',
+    estMin: 35,
+    items: [
+      { id: 'split_squat', sets: 3, reps: 12 },
+      { id: 'bw_squat', sets: 3, reps: 20 },
+      { id: 'single_bridge', sets: 3, reps: 12 },
+      { id: 'single_calf', sets: 3, reps: 15 },
+      { id: 'dead_bug', sets: 3, reps: 12 }
+    ]
+  },
+  {
+    id: 'bw_strength',
+    name: 'Bodyweight Strength Day',
+    goal: 'strength',
+    equip: 'bw',
+    estMin: 35,
+    items: [
+      { id: 'split_squat', sets: 4, reps: 8 },
+      { id: 'decline_pushup', sets: 4, reps: 6 },
+      { id: 'sliding_curl', sets: 3, reps: 6 },
+      { id: 'pike_pushup', sets: 3, reps: 6 },
+      { id: 'hollow_hold', sets: 3, reps: 20 }
+    ]
+  },
+  {
+    id: 'bw_cardio',
+    name: 'Bodyweight Endurance',
+    goal: 'endurance',
+    equip: 'bw',
+    estMin: 30,
+    items: [
+      { id: 'jumping_jack', sets: 3, reps: 40 },
+      { id: 'reverse_lunge', sets: 3, reps: 12 },
+      { id: 'pushup', sets: 3, reps: 12 },
+      { id: 'high_knees', sets: 3, reps: 40 },
+      { id: 'mountain_climber', sets: 3, reps: 30 }
+    ]
+  },
+  {
+    id: 'db_strength',
+    name: 'Dumbbell Strength Day',
+    goal: 'strength',
+    equip: 'db',
+    estMin: 40,
+    items: [
+      { id: 'goblet', sets: 4, reps: 6 },
+      { id: 'floor_press', sets: 4, reps: 6 },
+      { id: 'db_row', sets: 4, reps: 6 },
+      { id: 'db_deadlift', sets: 4, reps: 6 },
+      { id: 'db_ohp', sets: 3, reps: 6 }
     ]
   }
 ];

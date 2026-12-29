@@ -92,7 +92,7 @@ test('two people on one phone stay separate', async ({ page, app }) => {
   await app.tab('today');
   await expect(page.locator('#strong-streak-text')).toContainText('4 Strong days');
   await page.click('#settings-btn');
-  await page.click('[data-equip=db]');
+  await page.click('#settings-dialog [data-equip=db]');
   await page.click('#settings-dialog .icon-close');
   await expect.poll(async () => (await settingsOf(b))?.equip).toBe('db');
   expect(await settingsOf(b)).toMatchObject({ unit: 'lb', calorieTarget: 2200 });
@@ -245,6 +245,43 @@ test('every kind of training has exercises, and common names find them', async (
     await page.fill('#picker-search', text);
     await expect(names.first()).toHaveText(name);
   }
+});
+
+test('choosing Bodyweight shows plans and exercises for it, everywhere and next time', async ({ page, app }) => {
+  const { EXERCISES, EX_MAP, BUILT_IN_ROUTINES, PLAN_GOALS } = await import('../src/data.js');
+  const bodyweight = BUILT_IN_ROUTINES.filter((r) => r.equip === 'bw');
+  // One for every goal, and none needs anything but a floor, a wall or a chair
+  for (const g of PLAN_GOALS) expect(bodyweight.some((r) => r.goal === g.id)).toBe(true);
+  for (const r of BUILT_IN_ROUTINES) for (const it of r.items) {
+    expect(EX_MAP[it.id], it.id).toBeTruthy();
+    if (r.equip === 'bw') expect([EX_MAP[it.id].equip, EX_MAP[it.id].needs], it.id).toEqual(['bw', undefined]);
+    if (r.equip === 'db') expect(EX_MAP[it.id].equip, it.id).not.toBe('gym');
+  }
+  await app.tab('plans');
+  const cards = page.locator('.plan-card');
+  await expect(cards).toHaveCount(BUILT_IN_ROUTINES.length);
+  await page.click('#panel-plans [data-equip=db]');
+  await expect(cards).toHaveCount(BUILT_IN_ROUTINES.filter((r) => r.equip !== 'gym').length);
+  await page.click('#panel-plans [data-equip=bw]');
+  await expect(cards).toHaveCount(bodyweight.length);
+  await app.tab('today');
+  await expect(page.locator('#today-rec-meta')).toContainText('Bodyweight');
+  await page.click('#own-workout-btn');
+  const rows = page.locator('#picker-list [data-pick-ex]');
+  await expect(rows).toHaveCount(EXERCISES.filter((e) => e.equip === 'bw').length);
+  await expect(page.locator('[data-pick-ex=pullup]')).toContainText('needs a pull-up bar');
+  // Typing still finds everything
+  await page.fill('#picker-search', 'leg press');
+  await expect(rows.first()).toContainText('Leg Press');
+  await expect(page.locator('#picker-equip')).toBeHidden();
+  await page.fill('#picker-search', '');
+  await page.click('#picker-equip [data-equip=gym]');
+  await expect(rows).toHaveCount(EXERCISES.length);
+  await page.click('#picker-equip [data-equip=bw]');
+  await page.reload();
+  await app.tab('plans');
+  await expect(page.locator('#panel-plans [data-equip=bw]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards).toHaveCount(bodyweight.length);
 });
 
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {

@@ -157,6 +157,11 @@
           <h2>Plans</h2>
           <button id="open-routine-builder" type="button" class="btn btn-primary btn-sm">+ New plan</button>
         </div>
+        <div class="seg-group" role="group" aria-label="Your equipment">
+          <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
+          <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
+          <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
+        </div>
         <div id="plans-filter-row" class="chip-row"></div>
         <div id="plans-groups" class="stack"></div>
       </section>
@@ -320,6 +325,13 @@
     </div>
     <div class="dialog-body stack-sm">
       <input id="picker-search" type="search" autofocus maxlength="60" autocomplete="off" placeholder="Search or type an exercise" aria-label="Search exercises" class="input" />
+      <div id="picker-equip">
+        <div class="seg-group" role="group" aria-label="Your equipment">
+          <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
+          <button type="button" data-equip="db" aria-pressed="false" class="seg-btn">Dumbbells</button>
+          <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
+        </div>
+      </div>
       <div id="picker-filters" class="chip-row"></div>
       <div id="picker-list" class="dialog-list"></div>
     </div>
