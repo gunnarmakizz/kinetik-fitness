@@ -26,7 +26,8 @@ import {
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
-import { otisSvg, sayingFor, blazeSvg, drawBlaze } from './crew.js';
+import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
+import { SUPPLEMENTS, OWN_SUPPLEMENT, factsFor, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 import { PARTS, STRETCHES, partOf, everyStretch, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
@@ -164,6 +165,7 @@ const SESSION_KEY = 'kinetik.activeSession.v1';
 const CHECKINS_KEY = 'kinetik.checkIns.v1';
 const PU_DONE_KEY = 'kinetik.puDone.v1';
 const STRETCHED_KEY = 'kinetik.stretched.v1';
+const SUPPLEMENTS_KEY = 'kinetik.supplements.v1';
 const GOALS_KEY = 'kinetik.weeklyGoals.v1';
 const SETTINGS_KEY = 'kinetik.settings.v1';
 const WEEK_KEY = 'kinetik.week.v1';
@@ -339,6 +341,8 @@ function loadStretched(account) {
   return day === dayKey() && Array.isArray(ids) ? ids.filter((id) => Object.hasOwn(STRETCHES, id)) : [];
 }
 const saveStretched = (ids) => writePhone(keyFor(STRETCHED_KEY), ids.length ? JSON.stringify({ day: dayKey(), ids }) : null);
+const loadSupplements = (account) => readSupplements(readPhoneObject(SUPPLEMENTS_KEY, account));
+const saveSupplements = (data) => writePhone(keyFor(SUPPLEMENTS_KEY), data.list.length ? packSupplements(data) : null);
 const savePuDone = (map) => writePhone(keyFor(PU_DONE_KEY), JSON.stringify(map));
 
 // Remember which finishers were done today, after their workout is saved
@@ -551,6 +555,7 @@ function useAccount(user) {
     checkIns: loadCheckIns(''),
     puDone: loadPuDone(''),
     stretched: loadStretched(''),
+    supplements: loadSupplements(''),
     goals: loadGoals(''),
     week: loadWeek(''),
     settings: loadSettings('')
@@ -567,13 +572,14 @@ function useAccount(user) {
     saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
     savePuDone({ ...guest.puDone, ...loadPuDone() });
     saveStretched([...new Set([...loadStretched(), ...guest.stretched])]);
+    saveSupplements(mergeSupplements(loadSupplements(), guest.supplements));
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
     // Not marked as a change: a week already saved to the account comes first
     if (guest.week?.id || !loadWeek()) {
       keepWeek(guest.week);
       writePhone(keyFor(WEEK_PENDING_KEY), null);
     }
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
 
@@ -2229,6 +2235,8 @@ function renderFood() {
   document.getElementById('meal-list').innerHTML = meals.length ? meals.map((m) => foodRow(m,
     `<button type="button" data-del-meal="${esc(m.docId)}" aria-label="Remove ${esc(m.label)}" class="btn btn-ghost btn-xs btn-danger-hover">Remove</button>`)).join('') : `<div><span class="muted">Nothing logged for ${esc(fmtDay(state.selectedDay))}.</span></div>`;
 
+  renderSupplements();
+
   const todayLocal = dayKey();
   const days = [...new Set(state.nutritionLogs.map((m) => m.day))].filter((d) => d && d !== todayLocal).sort().reverse().slice(0, 7);
   document.getElementById('nutrition-history').innerHTML = days.length ? days.map((d) => {
@@ -2429,6 +2437,127 @@ document.getElementById('meal-list').addEventListener('click', (e) => {
   const meal = id && state.nutritionLogs.find((m) => m.docId === id);
   if (meal) removeEntry('nutritionLogs', meal, `${foodParts(meal.label).name} removed`);
 });
+
+// Supplements. One with calories or protein is taken when it is in the food log, the others are checked off on this phone.
+const suppMeal = (s) => state.nutritionLogs.find((m) => {
+  const name = foodParts(String(m.label || '')).name;
+  return m.day === state.selectedDay && (sameName(name, s.name) || name.toLowerCase().startsWith(`${s.name.toLowerCase()} × `));
+});
+const suppTaken = (s, taken) => (isFood(s) ? Boolean(suppMeal(s)) : (taken[state.selectedDay] || []).includes(s.id));
+function renderSupplements() {
+  const { list, taken } = loadSupplements();
+  const count = document.getElementById('supp-count');
+  const day = state.selectedDay === dayKey() ? 'today' : fmtDay(state.selectedDay);
+  count.hidden = !list.length;
+  count.textContent = `${list.filter((s) => suppTaken(s, taken)).length} of ${list.length} taken ${day}`;
+  document.getElementById('supp-list').innerHTML = list.map((s) => {
+    const adds = isFood(s) ? `adds ${s.calories.toLocaleString()} calories, ${s.protein}g protein` : '';
+    return `<div class="stretch-row"><button type="button" data-supp="${esc(s.id)}" class="stretch-open"><strong>${esc(s.name)}</strong><span class="muted">${esc([s.amount, adds].filter(Boolean).join(' · ') || 'Tap for facts')}</span></button><button type="button" data-supp-taken="${esc(s.id)}" aria-pressed="${suppTaken(s, taken)}" aria-label="${esc(s.name)} taken" class="check-btn">✓</button></div>`;
+  }).join('') || '<p class="muted">Add what you take, then check it off each day.</p>';
+}
+const suppSaving = new Set();
+async function toggleSupplement(id) {
+  const data = loadSupplements();
+  const supp = data.list.find((s) => s.id === id);
+  if (!supp || suppSaving.has(id)) return;
+  if (isFood(supp)) {
+    const meal = suppMeal(supp);
+    suppSaving.add(id);
+    if (meal) removeEntry('nutritionLogs', meal, `${supp.name} removed`);
+    else await saveMeal({ ...supp, label: supp.name + (supp.amount && ` (${supp.amount})`) });
+    suppSaving.delete(id);
+  } else {
+    const ids = data.taken[state.selectedDay] || [];
+    data.taken[state.selectedDay] = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    saveSupplements(data);
+  }
+  renderSupplements();
+}
+document.getElementById('supp-list').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-supp-taken]')?.dataset.suppTaken;
+  const open = e.target.closest('[data-supp]')?.dataset.supp;
+  if (open) openSupplement(open, loadSupplements().list.find((s) => s.id === open));
+  if (!id) return;
+  await toggleSupplement(id);
+  if (!document.querySelector('dialog[open]')) document.querySelector(`[data-supp-taken="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+});
+
+const suppPickDlg = document.getElementById('supp-pick-dialog');
+const suppDlg = document.getElementById('supp-dialog');
+let suppOpen = null;
+document.getElementById('supp-add').addEventListener('click', () => {
+  const { list } = loadSupplements();
+  const left = Object.entries(SUPPLEMENTS).filter(([id, s]) => !list.some((x) => x.id === id || sameName(x.name, s.name)));
+  document.getElementById('supp-picks').innerHTML = [...left, ['own', OWN_SUPPLEMENT]].map(([id, s]) =>
+    `<button type="button" data-supp-pick="${id}" class="food-match"><span><strong>${s.name}</strong><span class="muted">${s.about}</span></span><span class="muted" aria-hidden="true">›</span></button>`).join('');
+  suppPickDlg.showModal();
+});
+document.getElementById('supp-picks').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-supp-pick]')?.dataset.suppPick;
+  if (!id) return;
+  suppPickDlg.close();
+  openSupplement(id, null);
+});
+function openSupplement(id, mine) {
+  const facts = factsFor(id);
+  const own = facts === OWN_SUPPLEMENT;
+  const field = (name) => document.getElementById(`supp-${name}`);
+  suppOpen = { id, mine };
+  field('title').textContent = mine?.name || facts.name;
+  field('art').innerHTML = sproutSvg();
+  field('lead').textContent = facts.lead;
+  field('rest').textContent = facts.rest;
+  field('steps').innerHTML = facts.steps.map((s) => `<li>${s}</li>`).join('');
+  field('watch').textContent = facts.watch;
+  field('source').textContent = `Source: ${facts.source[0]}`;
+  field('source').href = facts.source[1];
+  field('name-row').hidden = !own;
+  field('name').required = own;
+  field('name').value = mine?.name || (own ? '' : facts.name);
+  field('amount').value = mine?.amount || '';
+  field('amount').placeholder = facts.hint;
+  field('food').hidden = !facts.food;
+  ['cal', 'protein'].forEach((name) => { field(name).required = Boolean(facts.food && !own); });
+  field('cal').value = mine && isFood(mine) ? mine.calories : '';
+  field('protein').value = mine && isFood(mine) ? mine.protein : '';
+  field('remove').hidden = !mine;
+  field('save').textContent = mine ? 'Save' : 'Add to my list';
+  suppDlg.showModal();
+  suppDlg.querySelector('.dialog-body').scrollTop = 0;
+}
+document.getElementById('supp-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const { id, mine } = suppOpen;
+  const value = (name) => document.getElementById(`supp-${name}`).value;
+  const data = loadSupplements();
+  const next = cleanSupplement({ id: id === 'own' ? `own-${Date.now()}` : id, name: value('name'), amount: value('amount'), calories: value('cal'), protein: value('protein') });
+  if (!next.name) { showToast('Enter a name'); return; }
+  if (data.list.some((s) => s.id !== mine?.id && sameName(s.name, next.name))) { showToast(`${next.name} is already on your list`); return; }
+  if (!mine && data.list.length >= 30) { showToast('Your list is full'); return; }
+  data.list = mine ? data.list.map((s) => (s.id === mine.id ? next : s)) : [...data.list, next];
+  saveSupplements(data);
+  suppDlg.close();
+  renderSupplements();
+  showToast(mine ? 'Saved' : `${next.name} added`);
+});
+document.getElementById('supp-remove').addEventListener('click', () => {
+  const { mine } = suppOpen;
+  const owner = accountId;
+  const before = loadSupplements();
+  const at = before.list.findIndex((s) => s.id === mine.id);
+  saveSupplements({ ...before, list: before.list.filter((s) => s.id !== mine.id) });
+  suppDlg.close();
+  renderSupplements();
+  showToast(`${mine.name} removed`, () => {
+    if (accountId !== owner) return;
+    const now = loadSupplements();
+    if (now.list.some((s) => s.id === mine.id || sameName(s.name, mine.name))) return;
+    now.list.splice(at, 0, mine);
+    saveSupplements({ list: now.list, taken: { ...before.taken, ...now.taken } });
+    renderSupplements();
+  });
+});
+
 document.getElementById('target-form').addEventListener('input', () => { goalsEdited = true; });
 document.getElementById('target-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2818,7 +2947,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');

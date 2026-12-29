@@ -17,6 +17,9 @@ export function otisSvg(done, total) {
   return `<svg viewBox="0 0 100 86" aria-hidden="true"><g>${pieces.join('')}<g transform="translate(50 51) scale(1.35)">${HEADS.otis[0]}${face}${smile}</g></g></svg>`;
 }
 
+// Sprout knows about supplements
+export const sproutSvg = () => `<svg class="sprout" viewBox="0 0 100 100" aria-hidden="true"><g class="sprout-leaves"><path class="g-p-stem" d="M50 40Q48 26 50 17"/><path class="g-p-leaf" d="M50 23Q30 25 24 7Q46 3 50 23Z"/><path class="g-p-leaf-far" d="M50 21Q52 1 76 5Q74 25 50 21Z"/></g><circle class="g-p-body" cx="50" cy="66" r="30"/>${[-1, 1].map((n) => `<circle class="g-p-ink" cx="${50 + n * 10}" cy="64" r="3.4"/><circle class="g-cheek" cx="${50 + n * 18}" cy="72" r="4"/>`).join('')}<path class="g-p-smile" d="M41 73q9 9 18 0"/></svg>`;
+
 // Something calm from Otis, a new one each day
 export const SAYINGS = [
   'Slow is still forward.', 'Rest is part of the work.', 'No shell was built in a day.', 'A calm breath goes a long way.',
