@@ -1,4 +1,4 @@
-// Recovery: a map of what was trained, and gentle stretches acted out by Sunny.
+// Recovery: a map of what was trained, and gentle stretches acted out by Otis.
 // Most stretches follow patient guides from Mayo Clinic, Columbia Doctors, Harvard Health, University of
 // Michigan Health, Cleveland Clinic, CommonSpirit and UMass Memorial. The belly and seated hip stretches
 // follow general fitness guides.
@@ -72,8 +72,8 @@ export function pickStretches(parts) {
 }
 
 // Slower than an exercise, with a long rest in the stretch
-export const stretchFrame = (id, ms) => drawFigure(STRETCHES[id], 'sunny', positionAt(1, ms, 1800, 2400));
-export const stretchSvg = (id, pos, label) => figureSvg(STRETCHES[id], 'sunny', pos, label);
+export const stretchFrame = (id, ms) => drawFigure(STRETCHES[id], 'otis', positionAt(1, ms, 1800, 2400));
+export const stretchSvg = (id, pos, label) => figureSvg(STRETCHES[id], 'otis', pos, label);
 
 /* The body map. `ago` gives the days since each part was trained. */
 const shade = (days) => (days === undefined ? 'none' : String(Math.min(4, Math.max(1, days))));

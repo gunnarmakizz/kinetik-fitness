@@ -499,9 +499,9 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .guide-steps li { display: flex; gap: 12px; align-items: center; counter-increment: step; }
 .guide-steps li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary); color: var(--secondary-foreground); font-weight: 700; font-size: 14px; }
 .guide-watch { padding: 10px 12px; border-radius: 10px; background: var(--secondary); color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }
-.figure-art, .sunny-art { --suit: #1f4d38; --suit-far: #3d7357; --skin: #a3c5a7; --skin-far: #82a888; --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.figure-art, .sunny-art) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; } }
-:root[data-theme="dark"] :is(.figure-art, .sunny-art) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; }
+.figure-art { --suit: #1f4d38; --suit-far: #3d7357; --skin: #a3c5a7; --skin-far: #82a888; --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .figure-art { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; } }
+:root[data-theme="dark"] .figure-art { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; }
 .figure-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .figure-art .g-view { fill: var(--muted-foreground); font-size: 11px; font-weight: 600; text-anchor: middle; }
 .figure-art .g-floor { stroke: var(--border); stroke-width: 2; }
@@ -539,18 +539,25 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .figure-art .ace .g-face { stroke: #16201b; }
 .figure-art .ace .g-eye { fill: #16201b; }
 .figure-art .ace .g-teeth { stroke: #16201b; stroke-width: 1.5; }
-/* Sunny in a shirt */
-.figure-art .sunny :is(.g-back, .g-body, .g-waist, .g-side-waist) { stroke: var(--suit); }
-.figure-art .sunny .g-body { fill: var(--suit); }
-.figure-art .sunny :is(.g-shorts, .g-far-shorts) { stroke: none; }
+/* Otis: green, with a pale belly and his shell */
+:root { --otis: #9cc58d; --otis-far: #7ba56e; --belly: #e3dcb8; --belly-far: #c9c199; --shell: #3b7a58; --shell-edge: #1f4634; }
+.figure-art .otis { --skin: var(--otis); --skin-far: var(--otis-far); --suit: var(--belly); --suit-far: var(--belly-far); }
+.figure-art .otis :is(.g-back, .g-body, .g-waist, .g-side-waist) { stroke: var(--suit); }
+.figure-art .otis .g-body { fill: var(--suit); }
+.figure-art .otis :is(.g-shorts, .g-far-shorts) { stroke: none; }
 .figure-art .g-sleeve { stroke: var(--suit); stroke-width: 11; }
 .figure-art .g-far-sleeve { stroke: var(--suit-far); stroke-width: 11; }
-.figure-art .sunny .g-hand { fill: var(--skin); }
-.figure-art .sunny .g-far-hand { fill: var(--skin-far); }
-.figure-art .g-ray { stroke: var(--suit-far); stroke-width: 5; }
-.figure-art .sunny .g-skull { fill: var(--skin); stroke: var(--skin); stroke-width: 2; }
-.figure-art .sunny .g-face { stroke: #16201b; }
-.figure-art .sunny .g-eye { fill: #16201b; }
+.figure-art .otis .g-hand { fill: var(--skin); }
+.figure-art .otis .g-far-hand { fill: var(--skin-far); }
+.figure-art .otis .g-shell { fill: var(--shell); stroke: var(--shell-edge); stroke-width: 4; }
+.figure-art .otis .g-shell-line { stroke: var(--shell-edge); stroke-width: 3; }
+.figure-art .otis .g-face { stroke: #16201b; }
+.figure-art .otis .g-skull, .otis-art .g-skull { fill: var(--otis); stroke: var(--otis); stroke-width: 2; }
+.figure-art .otis .g-spot, .otis-art .g-spot { fill: var(--otis-far); }
+.figure-art .otis .g-beard, .otis-art .g-beard { fill: #fff; stroke: #b9c4b4; stroke-width: 1; }
+.figure-art .otis .g-lens, .otis-art .g-lens { fill: rgb(255 255 255 / 0.45); stroke: #4a3a22; stroke-width: 1.2; }
+.figure-art .otis .g-lid, .otis-art .g-lid { fill: none; stroke: #16201b; stroke-width: 1.8; stroke-linecap: round; }
+.figure-art .otis .g-brow, .otis-art .g-brow { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; }
 .figure-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
 .figure-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
 .figure-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }
@@ -744,19 +751,19 @@ dialog[open] { display: flex; flex-direction: column; }
   border: 1px dashed var(--border-strong);
 }
 
-/* Sunny: one ray for each stretch today */
+/* Otis: one piece of shell for each stretch today */
 .recovery-head { display: flex; align-items: center; gap: 14px; }
-#sunny { width: 64px; flex: none; }
-#sunny svg { display: block; width: 100%; overflow: visible; }
-.g-s-ray { fill: none; stroke: color-mix(in srgb, var(--muted-foreground) 30%, var(--card)); stroke-width: 7; stroke-linecap: round; }
-.g-s-ray.g-s-lit { stroke: var(--suit); }
-.g-s-skin { fill: var(--skin); }
-.g-s-ink { fill: #16201b; }
-.g-s-smile { fill: none; stroke: #16201b; stroke-width: 2.6; stroke-linecap: round; }
-#sunny.hop g { transform-origin: 50px 82px; animation: sunnyHop 900ms ease-out 250ms both; }
-#sunny.hop .g-s-new { animation: rayIn 500ms ease-out 600ms both; }
-@keyframes sunnyHop { 0%, 100% { transform: none; } 15% { transform: scale(1.08, 0.9); } 45% { transform: translateY(-13px) scale(0.97, 1.04); } 75% { transform: scale(1.06, 0.93); } }
-@keyframes rayIn { from { stroke: transparent; stroke-width: 0; } 60% { stroke-width: 10; } }
+.recovery-head h2 { line-height: 1.25; }
+#otis { width: 84px; flex: none; }
+#otis svg { display: block; width: 100%; overflow: visible; }
+.g-o-piece { fill: color-mix(in srgb, var(--muted-foreground) 28%, var(--card)); stroke: var(--shell-edge); stroke-width: 3.5; stroke-linejoin: round; }
+.g-o-piece.g-o-lit { fill: #55b374; }
+.g-o-ink { fill: #16201b; }
+.g-o-smile { fill: none; stroke: #16201b; stroke-width: 1.9; stroke-linecap: round; }
+#otis.hop svg > g { transform-origin: 50px 82px; animation: otisHop 900ms ease-out 250ms both; }
+#otis.hop .g-o-new { animation: pieceIn 600ms ease-out 600ms both; }
+@keyframes otisHop { 0%, 100% { transform: none; } 15% { transform: scale(1.05, 0.93); } 45% { transform: translateY(-7px); } 75% { transform: scale(1.03, 0.96); } }
+@keyframes pieceIn { from { fill: var(--shell-edge); } 60% { fill: #a5e5b9; } }
 
 /* Recovery: the more recently a part was trained, the stronger its colour */
 #panel-recovery { --ago-1: #1f4d38; --ago-2: #4f8d6d; --ago-3: #93c0a0; --ago-4: #d0e2d2; }
@@ -849,7 +856,7 @@ dialog[open] { display: flex; flex-direction: column; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-in, .unlock-dialog[open], .g-b-flicker, #sunny.hop g, #sunny.hop .g-s-new { animation: none; }
+  .animate-in, .unlock-dialog[open], .g-b-flicker, #otis.hop svg > g, #otis.hop .g-o-new { animation: none; }
   .tab-btn, .btn, .bar-fill, .set-grid, .set-input, .check-btn, .toast, .pill-btn, .seg-btn, .filter-chip {
     transition: none;
   }

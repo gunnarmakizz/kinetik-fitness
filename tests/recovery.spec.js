@@ -4,7 +4,7 @@ const row = (page, part) => page.locator(`[data-part=${part}]`);
 const checks = (page) => page.locator('#stretch-list .check-btn');
 
 test('Progress opens from the week card on Today and goes back', async ({ page, app }) => {
-  await expect(page.locator('#panel-today #sunny, #week-card-today svg')).toHaveCount(0);
+  await expect(page.locator('#panel-today #otis, #week-card-today svg')).toHaveCount(0);
   await expect(page.locator('#tab-progress')).toHaveCount(0);
   await page.click('#week-card-today');
   await expect(page.locator('#panel-progress')).toBeVisible();
@@ -81,20 +81,20 @@ test('a body part shows its own stretches, from the list or the body', async ({ 
   await expect(page.locator('#stretch-heading')).toHaveText('Easy stretches');
 });
 
-test('Sunny walks through the stretches and lights a ray for each one', async ({ page, app }) => {
+test('Otis walks through the stretches and lights a piece of his shell for each one', async ({ page, app }) => {
   await app.tab('recovery');
-  const lit = page.locator('#sunny .g-s-lit');
-  await expect(page.locator('#sunny .g-s-ray')).toHaveCount(3);
+  const lit = page.locator('#otis .g-o-lit');
+  await expect(page.locator('#otis .g-o-piece')).toHaveCount(3);
   await expect(lit).toHaveCount(0);
   await page.click('#stretch-start');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');
-  await expect(page.locator('#stretch-art .sunny .g-head')).toHaveCount(1);
+  await expect(page.locator('#stretch-art .otis .g-head')).toHaveCount(1);
   await page.click('#stretch-done');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 2 of 3');
   // Stopping early keeps the place
   await page.click('#stretch-dialog .icon-close');
   await expect(lit).toHaveCount(1);
-  await expect(page.locator('#stretch-start')).toHaveText('Keep going with Sunny');
+  await expect(page.locator('#stretch-start')).toHaveText('Keep going with Otis');
   await page.click('#stretch-start');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 2 of 3');
   await page.click('#stretch-done');
@@ -141,7 +141,23 @@ test('checks start fresh the next day and stay with the account', async ({ page,
   await expect(checks(page).first()).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('Sunny stands still when the phone asks for less movement', async ({ page, app }) => {
+test('Otis has a saying for the day that fits on a small phone', async ({ page, app }) => {
+  const { SAYINGS, sayingFor } = await import('../src/crew.js');
+  expect(new Set(SAYINGS).size).toBe(SAYINGS.length);
+  // A new one each day, and the same one all day
+  expect(sayingFor('2026-12-31')).toBe(sayingFor('2026-12-31'));
+  expect(sayingFor('2026-12-31')).not.toBe(sayingFor('2027-01-01'));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await app.tab('recovery');
+  expect(SAYINGS).toContain(await page.locator('#recovery-title').textContent());
+  const lines = await page.evaluate((list) => {
+    const el = document.getElementById('recovery-title');
+    return list.filter((text) => { el.textContent = text; return el.getClientRects()[0].height > parseFloat(getComputedStyle(el).lineHeight) * 2 + 1; });
+  }, SAYINGS);
+  expect(lines).toEqual([]);
+});
+
+test('Otis stands still when the phone asks for less movement', async ({ page, app }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await app.tab('recovery');
   await page.click('#stretch-start');

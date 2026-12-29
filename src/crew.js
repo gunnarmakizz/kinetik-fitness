@@ -1,19 +1,29 @@
-// Sunny looks after Recovery, and Blaze belongs to Plus Ultra. Bell and Ace live in guide.js.
-import { skeleton, at, xy, line, disc, move } from './guide.js';
+// Otis looks after Recovery, and Blaze belongs to Plus Ultra. Bell and Ace live in guide.js.
+import { skeleton, at, xy, line, disc, move, glasses, HEADS } from './guide.js';
 
-// Sunny has one ray for each stretch of the day. A ray lights up when a stretch is done.
-export function sunnySvg(done, goal) {
-  const gap = goal > 1 ? Math.min(38, 190 / (goal - 1)) : 0;
-  const rays = Array.from({ length: goal }, (_, i) => {
-    const turn = 180 - (i - (goal - 1) / 2) * gap;
-    const lit = i < done ? ` g-s-lit${i === done - 1 ? ' g-s-new' : ''}` : '';
-    return line(`s-ray${lit}`, at([50, 58], turn, 31), at([50, 58], turn, 42));
+// Otis has one piece of shell for each stretch of the day. A piece lights up when a stretch is done.
+export function otisSvg(done, total) {
+  const edge = (deg) => [50 + 40 * Math.cos(deg * Math.PI / 180), 80 - 66 * Math.sin(deg * Math.PI / 180)];
+  const pieces = Array.from({ length: total }, (_, i) => {
+    const [from, to] = [180 - (i * 180) / total, 180 - ((i + 1) * 180) / total];
+    const rim = Array.from({ length: 9 }, (_, k) => edge(from + ((to - from) * k) / 8));
+    const lit = i < done ? ` g-o-lit${i === done - 1 ? ' g-o-new' : ''}` : '';
+    return `<path class="g-o-piece${lit}" d="M50 80L${rim.map(xy).join('L')}Z"/>`;
   });
-  const smile = done >= goal
-    ? '<path class="g-s-ink" d="M41 62h18a9 9 0 0 1-18 0Z"/>'
-    : '<path class="g-s-smile" d="M43 63q7 7 14 0"/>';
-  return `<svg viewBox="0 0 100 86" aria-hidden="true"><g>${rays.join('')}<circle class="g-s-skin" cx="50" cy="58" r="24"/>${[42, 58].map((x) => `<circle class="g-s-ink" cx="${x}" cy="55" r="2.8"/>`).join('')}${[36, 64].map((x) => `<circle class="g-cheek" cx="${x}" cy="62" r="3.4"/>`).join('')}${smile}</g></svg>`;
+  const smile = done >= total
+    ? '<path class="g-o-ink" d="M-6 6.5h12a6 6 0 0 1-12 0Z"/>'
+    : '<path class="g-o-smile" d="M-4.5 7q4.5 4.5 9 0"/>';
+  const face = [-6, 6].map((x) => `<circle class="g-cheek" cx="${x * 1.65}" cy="5" r="2.1"/>${glasses(x, Math.sign(x))}`).join('');
+  return `<svg viewBox="0 0 100 86" aria-hidden="true"><g>${pieces.join('')}<g transform="translate(50 51) scale(1.35)">${HEADS.otis[0]}${face}${smile}</g></g></svg>`;
 }
+
+// Something calm from Otis, a new one each day
+export const SAYINGS = [
+  'Slow is still forward.', 'Rest is part of the work.', 'No shell was built in a day.', 'A calm breath goes a long way.',
+  'Small steps still cross the beach.', 'Let today be the easy day.', 'The strong also sit down.', 'Breathe first. Then reach.',
+  'There is no rush on this path.', 'Loosen up. Tomorrow can wait.', 'Good things take their time.', 'Be kind to tired legs.'
+];
+export const sayingFor = (day) => SAYINGS[Math.round(Date.parse(day) / 86400000) % SAYINGS.length];
 
 // How tall Blaze's flame is: it grows with every Strong day, fastest at first, up to 30 days
 export const flameSize = (days) => 1 + 0.9 * Math.sqrt(Math.min(1, Math.max(0, days - 4) / 26));

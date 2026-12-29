@@ -26,7 +26,7 @@ import {
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
-import { sunnySvg, blazeSvg, drawBlaze } from './crew.js';
+import { otisSvg, sayingFor, blazeSvg, drawBlaze } from './crew.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 import { PARTS, STRETCHES, partOf, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
@@ -2478,7 +2478,7 @@ function renderProgress() {
 
 // ============== RECOVERY ==============
 let recoveryPart = null;
-let sunnyDrawn = null;
+let otisDrawn = null;
 // Days since each body part was trained, from saved workouts
 function trainedAgo() {
   const today = Date.parse(dayKey());
@@ -2508,15 +2508,14 @@ function renderRecovery() {
   const all = done === list.length;
   const next = upNext()?.name;
 
-  document.getElementById('recovery-title').textContent = all ? 'All stretched out'
-    : state.workouts.some((h) => dayKey(h.date) === dayKey()) ? 'Nice work today' : 'Take it easy';
+  document.getElementById('recovery-title').textContent = all ? 'All stretched out' : sayingFor(dayKey());
   document.getElementById('recovery-note').textContent = Object.keys(ago).length ? (next ? `Next up: ${next}` : '') : 'Log a workout and your map fills in.';
   // He hops when one more is done while the page is open
   const key = list.join();
-  const sunny = document.getElementById('sunny');
-  sunny.innerHTML = sunnySvg(done, list.length);
-  sunny.classList.toggle('hop', sunnyDrawn?.key === key && done > sunnyDrawn.done);
-  sunnyDrawn = { key, done };
+  const otis = document.getElementById('otis');
+  otis.innerHTML = otisSvg(done, list.length);
+  otis.classList.toggle('hop', otisDrawn?.key === key && done > otisDrawn.done);
+  otisDrawn = { key, done };
 
   document.getElementById('body-map').innerHTML = bodyMap(ago, recoveryPart);
   document.getElementById('part-list').innerHTML = PARTS.map(({ id, name }) => `<button type="button" data-part="${id}" aria-pressed="${id === recoveryPart}" class="part-row"><i class="swatch" data-ago="${agoShade(ago[id])}"></i><span><strong>${name}</strong><span class="muted">${agoText(ago[id])}</span></span></button>`).join('');
@@ -2528,7 +2527,7 @@ function renderRecovery() {
     const on = stretched.includes(id);
     return `<div class="stretch-row"><button type="button" data-stretch="${id}" class="stretch-open"><strong>${name}</strong><span class="muted">${feel}</span></button><button type="button" data-stretched="${id}" aria-pressed="${on}" aria-label="${name} done" class="check-btn">✓</button></div>`;
   }).join('');
-  document.getElementById('stretch-start').textContent = all ? 'Stretch again' : done ? 'Keep going with Sunny' : 'Stretch with Sunny';
+  document.getElementById('stretch-start').textContent = all ? 'Stretch again' : done ? 'Keep going with Otis' : 'Stretch with Otis';
 }
 function markStretch(id, on) {
   const others = loadStretched().filter((x) => x !== id);
@@ -2554,7 +2553,7 @@ document.getElementById('stretch-all').addEventListener('click', () => {
   document.getElementById('stretch-heading').scrollIntoView({ block: 'nearest' });
 });
 
-// Sunny shows one stretch after another
+// Otis shows one stretch after another
 const stretchDlg = document.getElementById('stretch-dialog');
 const stretchArt = document.getElementById('stretch-art');
 const stretchPause = document.getElementById('stretch-pause');
@@ -2585,7 +2584,7 @@ function showStretch() {
   document.getElementById('stretch-done').textContent = nextStretch() < 0 ? 'Done' : 'Done, next stretch';
   stretchArt.innerHTML = calm
     ? ['Start', 'Stretch'].map((label, pos) => `<figure>${stretchSvg(id, pos, `${name}, ${label.toLowerCase()}`)}<figcaption>${label}</figcaption></figure>`).join('')
-    : stretchSvg(id, 0, `Sunny doing the ${name}`);
+    : stretchSvg(id, 0, `Otis doing the ${name}`);
   stretchPause.hidden = calm;
   stretchDlg.querySelector('.dialog-body').scrollTop = 0;
   stretchPlayer.start(calm ? null : (ms) => stretchFrame(id, ms));

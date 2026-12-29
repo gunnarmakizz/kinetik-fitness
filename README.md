@@ -12,7 +12,7 @@ Simple, fast, timer-free strength and nutrition tracker — installable as an ap
 - **Workout** — Fast, timer-free live logger with pure **Set | Weight | Reps | Done** rows, searchable exercises, a tap-in "Show me" guide for every built-in exercise, a start without a plan, and new-best alerts.
 - **Plans** — Ready-to-use training templates plus a search-based builder for your own plans.
 - **Food** — Simple daily calorie and macro tracking with search first and your usual foods one tap away.
-- **Recovery** — A body map of what you trained and when, with easy stretches Sunny walks you through. Five slow breaths each, no timers.
+- **Recovery** — A body map of what you trained and when, with easy stretches Otis walks you through. Five slow breaths each, no timers.
 - **Progress** (opens from Today) — Strength trends, volume history, recent workouts, **spreadsheet export**, and account/data controls.
 - **Cloud Sync** — Google Sign-In with owner-scoped Cloud Firestore persistence (`workouts`, `routines`, `nutritionLogs`, `userSettings`).
 

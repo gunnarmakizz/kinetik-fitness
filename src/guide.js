@@ -583,11 +583,11 @@ export function skeleton(ex, pos) {
   return { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe: foot(leg, 1), toeFar: foot(legFar, -1, p.Toe ?? (front ? null : undefined)) };
 }
 
-const HEADS = {
+export const HEADS = {
   // A kettlebell
   bell: ['<path class="g-grip" d="M-9 -12Q-14 -27 0 -27Q14 -27 9 -12"/><path class="g-skull" d="M-11 13Q-17.5 8 -17.5 0A17.5 17.5 0 0 1 17.5 0Q17.5 8 11 13Z"/>', ''],
-  // A sun
-  sunny: [[-72, -36, 0, 36, 72].map((a) => line('ray', at([0, 0], 180 - a, 21.5), at([0, 0], 180 - a, 27))).join('') + '<circle class="g-skull" cx="0" cy="0" r="16"/>', ''],
+  // An old turtle: spots on top and a small beard
+  otis: [`<path class="g-beard" d="M-9 11Q-8 24 1 29Q0 25 4 24Q9 20 9 11Z"/><circle class="g-skull" cx="0" cy="0" r="16"/>${[[-7, -11.5, 2.2], [0, -13.5, 1.8], [6.5, -11.5, 1.6]].map(([x, y, r]) => disc('spot', [x, y], r)).join('')}`, ''],
   // Hair under the face, a headband over it
   ace: ['<path class="g-hair" d="M-15 -8Q-13 -24 3 -22Q16 -20 16 -7Z"/><path class="g-hair" d="M-4 -20q-3 -6 4 -8q-1 4 6 5q4 1 3 5z"/><circle class="g-skull" cx="0" cy="0" r="16"/>',
     '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/><path class="g-band" d="M-15.5 -9l-8.5 -3l2 5l-4.5 3l10.5 1z"/>']
@@ -596,6 +596,15 @@ const HEADS = {
 // Bell coaches the gym lifts and Ace the ones that need no equipment
 const NO_GEAR = new Set(EXERCISES.filter((ex) => ex.equip === 'bw').map((ex) => ex.id));
 export const coachOf = (id) => (NO_GEAR.has(id) ? 'ace' : 'bell');
+
+// Otis: a calm, half-closed eye behind a round lens, with a bushy brow
+export const glasses = (x, out) => `<circle class="g-lens" cx="${x}" cy="-1.6" r="4.7"/><path class="g-lid" d="M${x - 2.5} -1.8q2.5 2.5 5 0"/><path class="g-brow" d="M${x - out * 3} -9.2Q${x + out * 1.5} -11.6 ${x + out * 6.5} -6.6"/>`;
+// His shell sits on his back
+function shell(front, hip, top, t) {
+  const mid = mix(hip, top, 0.5);
+  if (front) return `<g transform="translate(${xy(mid)}) rotate(${(180 - t).toFixed(1)})"><ellipse class="g-shell" cx="0" cy="1" rx="27" ry="29"/></g>`;
+  return `<g transform="translate(${xy(at(mid, t + 90, 9))}) rotate(${(180 - t).toFixed(1)})"><path class="g-shell" d="M8 -28Q-22 -25 -22 0Q-22 25 8 28Z"/><path class="g-shell-line" d="M-20 -9L6 -11M-20 9L6 11"/></g>`;
+}
 
 // One frame
 export function drawFigure(ex, coach, pos) {
@@ -608,20 +617,21 @@ export function drawFigure(ex, coach, pos) {
   const legs = (from, l, tip, far = '') => part(`${far}leg`, from, l) + line(`${far}shorts`, from, mix(from, l.joint, 0.62)) + line(`${far}shoe`, l.end, tip);
   const thin = coach !== 'bell';
   const arms = (from, l, far = '') => part(`${far}arm`, from, l)
-    + (coach === 'sunny' ? line(`${far}sleeve`, from, mix(from, l.joint, 0.5)) : '')
+    + (coach === 'otis' ? line(`${far}sleeve`, from, mix(from, l.joint, 0.5)) : '')
     + (coach === 'ace' ? line(`${far}wrist`, mix(l.joint, l.end, 0.66), mix(l.joint, l.end, 0.78)) : '') + disc(`${far}hand`, l.end, thin ? 5.5 : 6);
   const waist = front ? [move(p.h, -11, 1), move(p.h, 11, 1)] : [p.h, mix(p.h, top, 0.12)];
   const body = (front
     ? `<path class="g-body" d="M${[move(top, -17, 0), move(top, 17, 0), move(p.h, 11, 0), move(p.h, -11, 0)].map(xy).join('L')}Z"/>`
     : line('back', p.h, top)) + line(front ? 'waist' : 'side-waist', ...waist);
-  // He smiles, then tries hard on the hard part. Sunny never strains.
-  const hard = coach !== 'sunny' && (ex.hold || Math.abs(pos - 1) < 0.24);
+  // He smiles, then tries hard on the hard part. Otis never strains.
+  const hard = coach !== 'otis' && (ex.hold || Math.abs(pos - 1) < 0.24);
   const eyes = front || ex.face ? [-6, 6] : [-1, 8];
   const mouth = (eyes[0] + eyes[1]) / 2;
   const face = eyes.map((x, n) => {
     const out = n ? 1 : -1;
-    return (hard ? `<path class="g-face" d="M${x + out * 2.6} -4.6L${x - out * 1.8} -2L${x + out * 2.6} 0.6"/>` : `<circle class="g-eye" cx="${x}" cy="-2" r="2.1"/>`)
-      + `<circle class="g-cheek" cx="${x + out * 3.2}" cy="4.6" r="2.1"/>`;
+    return (coach === 'otis' ? '' : hard ? `<path class="g-face" d="M${x + out * 2.6} -4.6L${x - out * 1.8} -2L${x + out * 2.6} 0.6"/>` : `<circle class="g-eye" cx="${x}" cy="-2" r="2.1"/>`)
+      + `<circle class="g-cheek" cx="${x + out * 3.2}" cy="4.6" r="2.1"/>`
+      + (coach === 'otis' ? glasses(x, out) : '');
   }).join('') + (hard
     ? `<rect class="g-teeth" x="${mouth - 4.5}" y="5" width="9" height="4.6" rx="2.3"/><path class="g-sweat" d="M-24 -3q-4 6 0 7.5q4 -1.5 0 -7.5z"/>`
     : `<path class="g-face" d="M${mouth - 4.5} 5.5q4.5 5 9 0"/>`);
@@ -629,7 +639,7 @@ export function drawFigure(ex, coach, pos) {
   const headArt = `<g class="g-head" transform="translate(${xy(head)}) rotate(${(180 - headAngle).toFixed(1)})">${under}${face}${over}</g>`;
   const props = (list) => (list || []).map((draw) => draw(c)).join('');
 
-  return props(ex.b)
+  return props(ex.b) + (coach === 'otis' ? shell(front, p.h, top, p.t) : '')
     + legs(hipL, legFar, toeFar, front ? '' : 'far-') + (front ? '' : arms(armL, armFar, 'far-'))
     + legs(hipR, leg, toe) + body + (ex.over ? '' : headArt)
     + props(ex.f)
