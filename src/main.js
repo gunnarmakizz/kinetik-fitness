@@ -27,8 +27,8 @@ import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS }
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
-import { SKIPS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
-import { SUPPLEMENTS, OWN_SUPPLEMENT, factsFor, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
+import { SKIPS, STARTER_FOODS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
+import { OWN_SUPPLEMENT, factsFor, findSupplements, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 import { PARTS, STRETCHES, partOf, everyStretch, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
@@ -2273,12 +2273,6 @@ function foodRow(food, action) {
 }
 
 // The foods logged most often, topped up with common ones until there are enough
-const STARTER_FOODS = [
-  { label: 'Protein Shake', calories: 150, protein: 30, carbs: 3, fat: 2, has: ['dairy'] },
-  { label: 'Yogurt Bowl', calories: 280, protein: 24, carbs: 32, fat: 6, has: ['dairy', 'nuts', 'gluten'] },
-  { label: 'Chicken & Rice', calories: 540, protein: 48, carbs: 60, fat: 12, has: ['chicken'] },
-  { label: 'Eggs & Toast', calories: 420, protein: 24, carbs: 36, fat: 20, has: ['eggs', 'gluten', 'dairy'] }
-];
 function renderUsualFoods() {
   const seen = new Map();
   [...state.nutritionLogs]
@@ -2291,8 +2285,9 @@ function renderUsualFoods() {
     });
   const mine = [...seen.values()].sort((a, b) => b.times - a.times).slice(0, 4).map((x) => x.food);
   const skips = loadSkips();
-  const starters = [...STARTER_FOODS, ...AFTER_FOODS.filter((f) => !STARTER_FOODS.some((s) => s.label === f.label))]
-    .filter((f) => suits(f, skips) && !seen.has(f.label.toLowerCase())).slice(0, 4 - mine.length);
+  const known = new Set(mine.map((f) => foodParts(f.label).name.toLowerCase()));
+  const starters = [...new Set([...STARTER_FOODS, ...AFTER_FOODS])]
+    .filter((f) => suits(f, skips) && !known.has(foodParts(f.label).name.toLowerCase())).slice(0, 4 - mine.length);
   document.getElementById('usual-title').textContent = mine.length ? 'Your usual foods' : 'Quick add';
   document.getElementById('usual-list').innerHTML = [...mine, ...starters].map((f) => foodRow(f,
     `<button type="button" data-preset="${esc(JSON.stringify(f))}" aria-label="Add ${esc(f.label)}" class="btn btn-ghost add-btn">+</button>`)).join('');
@@ -2578,22 +2573,28 @@ document.getElementById('supp-list').addEventListener('click', async (e) => {
 const suppPickDlg = document.getElementById('supp-pick-dialog');
 const suppDlg = document.getElementById('supp-dialog');
 let suppOpen = null;
-document.getElementById('supp-add').addEventListener('click', () => {
+const suppSearch = document.getElementById('supp-search');
+function renderSuppPicks() {
   const { list } = loadSupplements();
-  const left = Object.entries(SUPPLEMENTS).filter(([id, s]) => !list.some((x) => x.id === id || sameName(x.name, s.name)));
+  const left = findSupplements(suppSearch.value).filter(([id, s]) => !list.some((x) => x.id === id || sameName(x.name, s.name)));
   document.getElementById('supp-picks').innerHTML = [...left, ['own', OWN_SUPPLEMENT]].map(([id, s]) =>
     `<button type="button" data-supp-pick="${id}" class="food-match"><span><strong>${s.name}</strong><span class="muted">${s.about}</span></span><span class="muted" aria-hidden="true">›</span></button>`).join('');
+}
+suppSearch.addEventListener('input', renderSuppPicks);
+document.getElementById('supp-add').addEventListener('click', () => {
+  suppSearch.value = '';
+  renderSuppPicks();
   suppPickDlg.showModal();
 });
 document.getElementById('supp-picks').addEventListener('click', (e) => {
   const id = e.target.closest('[data-supp-pick]')?.dataset.suppPick;
   if (!id) return;
   suppPickDlg.close();
-  openSupplement(id, null);
+  openSupplement(id, null, id === 'own' ? suppSearch.value.trim() : '');
 });
-function openSupplement(id, mine) {
-  const facts = factsFor(id);
-  const own = facts === OWN_SUPPLEMENT;
+function openSupplement(id, mine, typed = '') {
+  const facts = factsFor(id, mine?.name || typed);
+  const own = id.startsWith('own');
   const field = (name) => document.getElementById(`supp-${name}`);
   suppOpen = { id, mine };
   field('title').textContent = mine?.name || facts.name;
@@ -2602,15 +2603,14 @@ function openSupplement(id, mine) {
   field('rest').textContent = facts.rest;
   field('steps').innerHTML = facts.steps.map((s) => `<li>${s}</li>`).join('');
   field('watch').textContent = facts.watch;
-  field('source').textContent = `Source: ${facts.source[0]}`;
-  field('source').href = facts.source[1];
+  field('sources').innerHTML = [facts.source, facts.also].filter(Boolean).map(([name, url]) => `<a class="supp-source" href="${url}" target="_blank" rel="noopener noreferrer">Source: ${name}</a>`).join('');
   field('name-row').hidden = !own;
   field('name').required = own;
-  field('name').value = mine?.name || (own ? '' : facts.name);
+  field('name').value = mine?.name || (own ? typed : facts.name);
   field('amount').value = mine?.amount || '';
   field('amount').placeholder = facts.hint;
-  field('food').hidden = !facts.food;
-  ['cal', 'protein'].forEach((name) => { field(name).required = Boolean(facts.food && !own); });
+  field('food').hidden = !facts.food && !own;
+  ['cal', 'protein'].forEach((name) => { field(name).required = facts.food === true && !own; });
   field('cal').value = mine && isFood(mine) ? mine.calories : '';
   field('protein').value = mine && isFood(mine) ? mine.protein : '';
   field('remove').hidden = !mine;
@@ -2762,6 +2762,7 @@ function renderRecovery() {
   const word = PARTS.find((p) => p.id === recoveryPart)?.word;
   document.getElementById('stretch-heading').textContent = word ? `${word[0].toUpperCase()}${word.slice(1)} stretches` : 'Easy stretches';
   document.getElementById('stretch-all').hidden = !recoveryPart;
+  document.getElementById('stretch-warm').hidden = Object.values(ago).includes(0);
   document.getElementById('stretch-count').textContent = `${done} of ${list.length} done · 5 slow breaths each`;
   const rows = (ids) => ids.map((id) => {
     const { name, feel } = STRETCHES[id];

@@ -276,3 +276,12 @@ test('every stretch has three steps, a warning, a glowing spot and stays in the 
   }, frames);
   expect(outside).toEqual([]);
 });
+
+test('on a day without a workout, Recovery says to warm up before stretching', async ({ page, app }) => {
+  const uid = await app.signIn(person('cold'));
+  await app.tab('recovery');
+  await expect(page.locator('#stretch-warm')).toHaveText('Warm up first with a 5 minute walk. Cold muscles are easier to hurt.');
+  await lift(uid, [['bench', [100, 5]]], daysAgo(0));
+  await expect(page.locator('[data-part=chest]')).toContainText('Today');
+  await expect(page.locator('#stretch-warm')).toBeHidden();
+});

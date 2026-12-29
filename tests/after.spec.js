@@ -1,5 +1,6 @@
 import { test, expect, person, saved, put, lift, daysAgo } from './helpers.js';
-import { eats, afterFood, AFTER_FOODS, SKIPS } from '../src/after.js';
+import { eats, afterFood, isLong, AFTER_FOODS, STARTER_FOODS, SKIPS } from '../src/after.js';
+import { FOODS } from '../src/foods.js';
 
 const card = (page) => page.locator('#after-card');
 const meal = (uid, label, calories, protein, carbs = 10, date = daysAgo(2)) => put('nutritionLogs', {
@@ -45,6 +46,33 @@ test('there is always something to suggest, whatever someone skips', async () =>
   for (const f of AFTER_FOODS) for (const h of f.has) expect(all).toContain(h);
   // It fits the calories that are left when something can
   expect(pick([], { calLeft: 300 }).food.calories).toBeLessThanOrEqual(300);
+});
+
+test('the numbers on every suggested food add up from the USDA food list', async () => {
+  // What each one is made of: food, serving, how many
+  const made = {
+    'Protein Shake (1 oz whey, 1 cup skim milk)': [['Whey protein powder', '1 oz', 1], ['Skim milk', '1 cup', 1]],
+    'Yogurt Bowl (6 oz Greek yogurt, 1/2 cup blueberries, 1/4 cup granola)': [['Greek yogurt, nonfat plain', '6 oz container', 1], ['Blueberries', '1 cup', 0.5], ['Granola', '1/2 cup', 0.5]],
+    'Chicken & Rice (4 oz chicken, 1 cup rice)': [['Chicken breast', '4 oz cooked', 1], ['White rice', '1 cup cooked', 1]],
+    'Eggs & Toast (2 scrambled eggs, 2 slices)': [['Scrambled eggs or omelet', '2 eggs', 1], ['Whole wheat bread', '1 slice', 2]],
+    'Salmon (4 oz cooked)': [['Salmon', '4 oz cooked', 1]],
+    'Sirloin steak (4 oz cooked)': [['Sirloin steak', '4 oz cooked', 1]],
+    'Lentils (1 cup cooked)': [['Lentils', '1/2 cup cooked', 2]],
+    'Tofu, firm (1/2 cup)': [['Tofu, firm', '1/2 cup', 1]],
+    'Edamame (1 cup shelled)': [['Edamame', '1/2 cup shelled', 2]]
+  };
+  for (const f of [...STARTER_FOODS, ...AFTER_FOODS]) {
+    expect(made[f.label], f.label).toBeTruthy();
+    for (const key of ['calories', 'protein', 'carbs', 'fat']) {
+      const sum = made[f.label].reduce((n, [name, serving, times]) => n + times * FOODS.find((x) => x.name === name && x.serving === serving)[key], 0);
+      expect(Math.abs(f[key] - sum), `${f.label} ${key}: ${sum}`).toBeLessThanOrEqual(0.6);
+    }
+  }
+});
+
+test('carbs only come up after more than 90 minutes of running or riding', async () => {
+  const w = (name, minutes) => isLong({ type: 'cardio', name, durationSec: minutes * 60 });
+  expect([w('Run', 75), w('Run', 90), w('Run', 91), w('Bike', 120), w('Walk', 120)]).toEqual([false, false, true, true, false]);
 });
 
 test('after a workout, one food and three stretches, done in two taps', async ({ page, app }) => {
@@ -114,7 +142,7 @@ test('yesterday\'s workout and a logged stretch do not bring up the card', async
 
 test('a run fills in the legs on the body chart, with leg stretches', async ({ page, app }) => {
   await app.signIn(person('run'));
-  await cardio(page, 'Run', 75);
+  await cardio(page, 'Run', 100);
   await expect(card(page)).toContainText('Good after your run');
   await expect(card(page)).toContainText(/Has \d+g carbs to refill your energy/);
   await app.tab('recovery');

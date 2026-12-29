@@ -809,7 +809,7 @@ test('a slow save never takes over the Undo of a removal', async ({ page, app, c
   await expect(page.locator('#toast')).toContainText('removed');
   await page.click('#toast button');
   await expect(page.locator('#meal-list')).toContainText('Protein Shake');
-  await expect(page.locator('#cal-headline')).toHaveText('2,050 calories left');
+  await expect(page.locator('#cal-headline')).toHaveText('2,017 calories left');
 });
 
 test('open a past workout, do it again, remove it and undo', async ({ page, app }) => {

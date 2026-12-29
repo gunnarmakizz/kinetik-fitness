@@ -1,5 +1,6 @@
 // What fits after a workout: one food and three stretches.
-// Mayo Clinic suggests protein within about two hours (15 to 30 grams is one of its ranges), and carbs to refill energy.
+// Protein helps muscles grow and repair, and carbs matter most after more than 90 minutes of exercise.
+// Both are from MedlinePlus: https://medlineplus.gov/ency/article/002458.htm
 export const SKIPS = [
   { id: 'red', name: 'Red meat', words: /beef|steak|burger|lamb|mutton|gyro|veal|venison|bison|goat(?! cheese)|brisket|meatball|meatloaf|\bmeat\b|^chili\b|sirloin|ribeye|jerky|pastrami|sloppy joe|bolognese|stroganoff|shepherd|hot dog|corn dog|pot roast/ },
   { id: 'pork', name: 'Pork', words: /pork|bacon|\bham\b|sausage|pepperoni|salami|prosciutto|chorizo|bratwurst|carnitas|bologna|hot dog|corn dog|spare ?ribs|\bribs\b|dumpling|egg roll|jambalaya|gumbo/ },
@@ -27,12 +28,20 @@ export const eats = (name, skips) => skips.every((id) => {
   return !skip?.words.test(clean);
 });
 
-// Suggestions for someone who has not logged much yet. `has` lists what someone may not eat.
+// Common foods for someone who has not logged much yet. Every number adds up from the USDA foods in foods.js.
+// `has` lists what someone may not eat.
+const YOGURT = { label: 'Yogurt Bowl (6 oz Greek yogurt, 1/2 cup blueberries, 1/4 cup granola)', calories: 291, protein: 22, carbs: 33, fat: 8, has: ['dairy', 'nuts', 'gluten'] };
+const CHICKEN = { label: 'Chicken & Rice (4 oz chicken, 1 cup rice)', calories: 392, protein: 39, carbs: 45, fat: 4, has: ['chicken'] };
+const EGGS = { label: 'Eggs & Toast (2 scrambled eggs, 2 slices)', calories: 366, protein: 21, carbs: 28, fat: 19, has: ['eggs', 'gluten', 'dairy'] };
+export const STARTER_FOODS = [
+  { label: 'Protein Shake (1 oz whey, 1 cup skim milk)', calories: 183, protein: 30, carbs: 14, fat: 1, has: ['dairy'] },
+  YOGURT, CHICKEN, EGGS
+];
 export const AFTER_FOODS = [
-  { label: 'Chicken & Rice', calories: 540, protein: 48, carbs: 60, fat: 12, has: ['chicken'] },
-  { label: 'Eggs & Toast', calories: 420, protein: 24, carbs: 36, fat: 20, has: ['eggs', 'gluten', 'dairy'] },
+  CHICKEN,
+  EGGS,
   { label: 'Salmon (4 oz cooked)', calories: 234, protein: 25, carbs: 0, fat: 14, has: ['fish'] },
-  { label: 'Yogurt Bowl', calories: 280, protein: 24, carbs: 32, fat: 6, has: ['dairy', 'nuts', 'gluten'] },
+  YOGURT,
   { label: 'Sirloin steak (4 oz cooked)', calories: 213, protein: 34, carbs: 0, fat: 7, has: ['red'] },
   { label: 'Lentils (1 cup cooked)', calories: 230, protein: 18, carbs: 40, fat: 1, has: [] },
   { label: 'Tofu, firm (1/2 cup)', calories: 181, protein: 22, carbs: 4, fat: 11, has: [] },
@@ -40,8 +49,8 @@ export const AFTER_FOODS = [
 ];
 export const suits = (food, skips) => eats(food.label, skips) && !food.has?.some((id) => skips.includes(id));
 
-const LONG_CARDIO = 60 * 60;
-export const isLong = (w) => w.type === 'cardio' && w.name !== 'Walk' && Number(w.durationSec) >= LONG_CARDIO;
+const LONG_CARDIO = 90 * 60;
+export const isLong = (w) => w.type === 'cardio' && w.name !== 'Walk' && Number(w.durationSec) > LONG_CARDIO;
 
 // The food to suggest, or the one logged since the workout. Someone's own usual foods come first.
 export function afterFood({ logs, today, since, skips, avoid, calLeft, long }) {

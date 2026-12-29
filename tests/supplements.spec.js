@@ -1,5 +1,5 @@
 import { test, expect, person, saved } from './helpers.js';
-import { SUPPLEMENTS } from '../src/supplements.js';
+import { SUPPLEMENTS, OWN_SUPPLEMENT, factsFor, findSupplements } from '../src/supplements.js';
 
 const check = (page, name) => page.getByRole('button', { name: `${name} taken` });
 async function add(page, id, amount, food) {
@@ -13,14 +13,67 @@ async function add(page, id, amount, food) {
 
 test('every supplement has clear facts, a warning and an official source', async () => {
   const all = Object.values(SUPPLEMENTS);
-  expect(all.length).toBeGreaterThanOrEqual(7);
+  expect(all.length).toBeGreaterThanOrEqual(29);
   for (const s of all) {
     expect(s.steps, s.name).toHaveLength(3);
     expect(s.watch.length, s.name).toBeGreaterThan(20);
-    expect(s.source[1], s.name).toMatch(/^https:\/\/(www\.fda\.gov|ods\.od\.nih\.gov|www\.scripps\.org|newsnetwork\.mayoclinic\.org)\//);
+    // The example amount never looks like a dose, unless the source gives one
+    expect(s.hint, s.name).toMatch(/^(5 grams|1 (scoop|tablet|softgel|capsule|cup))$/);
+    for (const [name, url] of [s.source, s.also].filter(Boolean)) {
+      expect(name, s.name).toBeTruthy();
+      expect(url, s.name).toMatch(/^https:\/\/(www\.fda\.gov|ods\.od\.nih\.gov|www\.nccih\.nih\.gov|www\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|www\.scripps\.org|medlineplus\.gov)\//);
+    }
     // Sprout shares facts and never tells anyone to take something
     expect(`${s.lead} ${s.rest} ${s.steps.join(' ')}`, s.name).not.toMatch(/you should take|you need to take|we recommend|cures?\b|treats?\b/i);
   }
+});
+
+test('a name someone types finds the right facts, or none at all', async () => {
+  const named = (name) => factsFor('own-1', name).name;
+  expect(['Long Jack', 'KSM-66 Ashwagandha 600 mg', 'whey isolate', 'BCAA powder', 'Testosterone booster', 'Metamucil'].map(named))
+    .toEqual(['Tongkat ali', 'Ashwagandha', 'Protein powder', 'BCAAs', 'Testosterone boosters', 'Fiber powder']);
+  // Not sure means no facts: unknown, mixed, or the opposite of the word
+  for (const name of ['Rhodiola', 'Zinc and magnesium', 'Caffeine free tea', 'Zincovia', '']) expect(factsFor('own-1', name), name).toBe(OWN_SUPPLEMENT);
+  expect(findSupplements('test').map(([, s]) => s.name)).toEqual(expect.arrayContaining(['Testosterone boosters', 'Tongkat ali', 'DHEA']));
+  expect(findSupplements('d3').map(([id]) => id)).toEqual(['vitamin_d']);
+  expect(findSupplements('')).toHaveLength(Object.keys(SUPPLEMENTS).length);
+});
+
+test('search finds a supplement, and one we do not have keeps the typed name', async ({ page, app }) => {
+  await app.tab('food');
+  await page.click('#supp-add');
+  await page.fill('#supp-search', 'long jack');
+  await expect(page.locator('[data-supp-pick]')).toHaveCount(2);
+  await page.click('[data-supp-pick=tongkat_ali]');
+  await expect(page.locator('#supp-title')).toHaveText('Tongkat ali');
+  await expect(page.locator('#supp-watch')).toContainText('liver');
+  await expect(page.locator('#supp-sources a')).toHaveCount(2);
+  await page.click('#supp-dialog .icon-close');
+  // Two short source names still sit on their own lines
+  await page.click('#supp-add');
+  await page.click('[data-supp-pick=testosterone]');
+  const [first, second] = await page.locator('#supp-sources a').evaluateAll((links) => links.map((a) => a.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
+  expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+  await page.click('#supp-dialog .icon-close');
+  await page.click('#supp-add');
+  await expect(page.locator('#supp-search')).toHaveValue('');
+  await page.fill('#supp-search', 'Rhodiola');
+  await expect(page.locator('[data-supp-pick]')).toHaveCount(1);
+  await page.click('[data-supp-pick=own]');
+  await expect(page.locator('#supp-name')).toHaveValue('Rhodiola');
+  await page.click('#supp-save');
+  await expect(page.locator('#supp-list')).toContainText('Rhodiola');
+});
+
+test('one added by hand before it had a card now shows its facts', async ({ page, app }) => {
+  await page.evaluate(() => localStorage.setItem('kinetik.supplements.v1', JSON.stringify({ list: [{ id: 'own-5', name: 'Tongkat Ali', amount: '1 capsule' }], taken: {} })));
+  await page.reload();
+  await app.tab('food');
+  await page.click('[data-supp="own-5"]');
+  await expect(page.locator('#supp-title')).toHaveText('Tongkat Ali');
+  await expect(page.locator('#supp-watch')).toContainText('liver');
+  await expect(page.locator('#supp-name')).toBeVisible();
+  await expect(page.locator('#supp-amount')).toHaveValue('1 capsule');
 });
 
 test('add a supplement, check it off, and it is there after reopening', async ({ page, app }) => {
@@ -99,7 +152,7 @@ test('tapping a name shows Sprout, and removing can be undone', async ({ page, a
   await expect(page.locator('#supp-art svg.sprout')).toBeVisible();
   await expect(page.locator('#supp-steps li')).toHaveCount(3);
   await expect(page.locator('#supp-watch')).toContainText('medicines');
-  await expect(page.locator('#supp-source')).toHaveAttribute('href', SUPPLEMENTS.magnesium.source[1]);
+  await expect(page.locator('#supp-sources a')).toHaveAttribute('href', SUPPLEMENTS.magnesium.source[1]);
   await expect(page.locator('#supp-amount')).toHaveValue('200 milligrams');
   await page.click('#supp-remove');
   await expect(page.locator('[data-supp=magnesium]')).toHaveCount(0);

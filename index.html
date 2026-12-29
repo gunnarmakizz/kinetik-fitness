@@ -298,6 +298,7 @@
             <button id="stretch-all" type="button" class="link-btn" hidden>Show all</button>
           </div>
           <p id="stretch-count" class="muted"></p>
+          <p id="stretch-warm" class="muted" hidden>Warm up first with a 5 minute walk. Cold muscles are easier to hurt.</p>
           <div id="stretch-list"></div>
           <button id="stretch-start" type="button" class="btn btn-primary full"></button>
           <button id="stretch-more" type="button" aria-controls="more-list" class="btn btn-ghost full"></button>
@@ -670,7 +671,10 @@
       <h1 id="supp-pick-title">Add a supplement</h1>
       <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
     </div>
-    <div id="supp-picks" class="dialog-body"></div>
+    <div class="dialog-body stack-sm">
+      <input id="supp-search" type="search" maxlength="40" autocomplete="off" placeholder="Search supplements" aria-label="Search supplements" class="input" />
+      <div id="supp-picks"></div>
+    </div>
   </dialog>
   <dialog id="supp-dialog" class="sheet" closedby="any" aria-labelledby="supp-title">
     <div class="dialog-head">
@@ -692,7 +696,7 @@
           <label class="field-group"><span class="field-label">Protein (g)</span><input id="supp-protein" type="number" inputmode="decimal" step="any" min="0" max="500" class="input tabular" /></label>
         </div>
         <p class="muted">Facts, not medical advice. Supplements are not approved before they are sold, so look for one tested by an outside lab.</p>
-        <a id="supp-source" class="supp-source" target="_blank" rel="noopener noreferrer"></a>
+        <div id="supp-sources"></div>
         <button id="supp-remove" type="button" class="btn btn-ghost btn-danger-hover full">Remove from my list</button>
       </div>
       <div class="sheet-foot"><button id="supp-save" type="submit" class="btn btn-primary full"></button></div>
