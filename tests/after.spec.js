@@ -1,0 +1,201 @@
+import { test, expect, person, saved, put, lift, daysAgo } from './helpers.js';
+import { eats, afterFood, AFTER_FOODS, SKIPS } from '../src/after.js';
+
+const card = (page) => page.locator('#after-card');
+const meal = (uid, label, calories, protein, carbs = 10, date = daysAgo(2)) => put('nutritionLogs', {
+  ownerId: uid, day: date.toLocaleDateString('en-CA'), label, calories, protein, carbs, fat: 5, createdAt: date.toISOString()
+});
+const cardio = async (page, name, minutes) => {
+  await page.click('#tab-today');
+  await page.click('#open-cardio');
+  await page.click(`[data-cardio=${name}]`);
+  await page.fill('#cardio-minutes', String(minutes));
+  await page.click('#cardio-save');
+};
+const skip = async (page, ...ids) => {
+  await page.click('#settings-btn');
+  for (const id of ids) await page.click(`[data-skip=${id}]`);
+  await page.click('#settings-dialog .icon-close');
+};
+
+test('foods someone does not eat are recognized by name', async () => {
+  for (const [name, id, ok] of [
+    ['Cheeseburger, fast food', 'red', false], ['Turkey burger', 'red', true], ['Veggie burger patty', 'red', true], ['Lamb chop', 'red', false],
+    ['Chicken & Rice', 'red', true], ['Ham and cheese sandwich', 'pork', false], ['Graham crackers', 'pork', true], ['Turkey bacon', 'pork', true],
+    ['Turkey bacon', 'chicken', false], ['Hot dog, no bun', 'pork', false], ['Peanut butter', 'dairy', true], ['Peanut butter', 'nuts', false],
+    ['Glazed doughnut', 'nuts', true], ['Butternut squash', 'nuts', true], ['Almond milk, unsweetened', 'dairy', true], ['Almond milk, unsweetened', 'nuts', false],
+    ['Eggplant', 'eggs', true], ['Scrambled eggs', 'eggs', false], ['Tuna steak', 'red', true], ['Tuna steak', 'fish', false], ['Cauliflower steak', 'red', true],
+    ['Mac and cheese', 'dairy', false], ['Whole wheat bread', 'gluten', false], ['Gluten-free bread', 'gluten', true], ['Corn tortilla', 'gluten', true]
+  ]) expect(eats(name, [id]), `${name} / ${id}`).toBe(ok);
+});
+
+test('there is always something to suggest, whatever someone skips', async () => {
+  const all = SKIPS.map((s) => s.id);
+  const pick = (skips, extra = {}) => afterFood({ logs: [], today: '2026-05-05', since: '2026-05-05T10:00:00Z', skips, avoid: [], calLeft: 2000, long: false, ...extra });
+  for (const long of [false, true]) {
+    expect(pick(all, { long }).food.label).toBeTruthy();
+    for (const id of all) {
+      const { food } = pick([id], { long });
+      expect(eats(food.label, [id]), `${food.label} / ${id}`).toBe(true);
+      expect(food.protein).toBeGreaterThanOrEqual(15);
+      if (long) expect(food.carbs).toBeGreaterThanOrEqual(30);
+    }
+  }
+  // Every listed ingredient is one that can be skipped
+  for (const f of AFTER_FOODS) for (const h of f.has) expect(all).toContain(h);
+  // It fits the calories that are left when something can
+  expect(pick([], { calLeft: 300 }).food.calories).toBeLessThanOrEqual(300);
+});
+
+test('after a workout, one food and three stretches, done in two taps', async ({ page, app }) => {
+  const uid = await app.signIn(person('food'));
+  await meal(uid, 'Turkey chili', 400, 35);
+  await meal(uid, 'Turkey chili', 400, 35, 10, daysAgo(3));
+  await meal(uid, 'Apple', 95, 0);
+  await expect(card(page)).toBeHidden();
+  await app.add('leg press');
+  await app.check();
+  await app.finish();
+  const box = page.locator('#summary-after');
+  await expect(box).toContainText('Good after leg day');
+  await expect(box).toContainText('Turkey chili');
+  await expect(box).toContainText('Has 35g protein. You have 150g left today.');
+  await expect(box).toContainText('3 easy leg stretches');
+  await box.locator('[data-after-food]').click();
+  await expect(box).toContainText('Added to your food today');
+  await expect(box.locator('[data-after-food]')).toHaveCount(0);
+  await expect.poll(async () => (await saved('nutritionLogs', uid)).filter((m) => m.label === 'Turkey chili').length).toBe(3);
+  await page.click('#summary-dialog form .btn');
+  // It stays on Today, without a character
+  await expect(card(page)).toContainText('1 of 2 done');
+  await expect(card(page).locator('svg')).toHaveCount(0);
+  await card(page).locator('[data-after-stretch]').click();
+  await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');
+  while (await page.locator('#stretch-dialog').isVisible()) await page.click('#stretch-done');
+  await page.click('#tab-today');
+  await expect(card(page)).toContainText('2 of 2 done');
+  // Taking the food out of the log brings the suggestion back
+  await page.click('#tab-food');
+  await page.locator('[data-del-meal]').click();
+  await page.click('#tab-today');
+  await expect(card(page)).toContainText('1 of 2 done');
+  await expect(card(page).locator('[data-after-food]')).toBeVisible();
+});
+
+test('the food goes on today, even while an older day is open', async ({ page, app }) => {
+  const uid = await app.signIn(person('older'));
+  await app.tab('food');
+  await page.fill('#nutrition-day-input', '2026-01-05');
+  await cardio(page, 'Walk', 20);
+  await card(page).locator('[data-after-food]').click();
+  await expect(card(page)).toContainText('Added to your food today');
+  await expect.poll(async () => (await saved('nutritionLogs', uid)).map((m) => m.day)).toEqual([new Date().toLocaleDateString('en-CA')]);
+});
+
+test('someone who already hit their protein is told so and nothing more', async ({ page, app }) => {
+  const uid = await app.signIn(person('hit'));
+  await meal(uid, 'Huge steak', 900, 160, 0, daysAgo(0));
+  await lift(uid, [['bench', [100, 5]], ['squat', [100, 5]]], daysAgo(0));
+  await app.tab('today');
+  await expect(card(page)).toContainText('Good after this workout');
+  await expect(card(page)).toContainText('You hit your protein goal today');
+  await expect(card(page).locator('[data-after-food]')).toHaveCount(0);
+});
+
+test('yesterday\'s workout and a logged stretch do not bring up the card', async ({ page, app }) => {
+  const uid = await app.signIn(person('quiet'));
+  await lift(uid, [['bench', [100, 5]]], daysAgo(1));
+  await cardio(page, 'Stretch', 10);
+  await expect(page.locator('#week-count-text')).toBeVisible();
+  await expect(card(page)).toBeHidden();
+  await app.tab('recovery');
+  await expect(page.locator('[data-part=legs]')).toContainText('Not yet');
+});
+
+test('a run fills in the legs on the body chart, with leg stretches', async ({ page, app }) => {
+  await app.signIn(person('run'));
+  await cardio(page, 'Run', 75);
+  await expect(card(page)).toContainText('Good after your run');
+  await expect(card(page)).toContainText(/Has \d+g carbs to refill your energy/);
+  await app.tab('recovery');
+  await expect(page.locator('[data-part=legs]')).toContainText('Today · Run');
+  await expect(page.locator('[data-part=chest]')).toContainText('Not yet');
+  await expect(page.locator('#body-map [data-body=legs]').first()).toHaveAttribute('data-ago', '1');
+  await expect(page.locator('#stretch-list .muted').first()).toContainText('calf');
+  await expect(page.locator('#recovery-note')).not.toContainText('Log a workout');
+});
+
+test('foods I don\'t eat are never suggested, and red meat covers pork', async ({ page, app }) => {
+  const uid = await app.signIn(person('skip'));
+  for (const n of [2, 3, 4]) await meal(uid, 'Beef chili', 450, 38, 20, daysAgo(n));
+  await meal(uid, 'Chicken wrap', 420, 32, 40);
+  await cardio(page, 'Bike', 30);
+  await expect(card(page)).toContainText('Beef chili');
+  await page.click('#settings-btn');
+  await page.click('[data-skip=red]');
+  await expect(page.locator('[data-skip=pork]')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('[data-skip=pork]');
+  await expect(page.locator('[data-skip=red]')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('#settings-dialog .icon-close');
+  await expect(card(page)).toContainText('Chicken wrap');
+  await skip(page, 'chicken', 'gluten');
+  await expect(card(page)).not.toContainText(/chicken|beef|toast/i);
+  // Kept after reopening, and quick add on the Food page follows it for someone new
+  await page.reload();
+  await expect(card(page)).not.toContainText(/chicken|beef|toast/i);
+  await app.signOut();
+  await skip(page, 'chicken', 'dairy');
+  await app.tab('food');
+  await expect(page.locator('#usual-list > div')).toHaveCount(4);
+  await expect(page.locator('#usual-list')).not.toContainText(/chicken|yogurt|shake/i);
+});
+
+test('the choices of a guest move to their account and to nobody else', async ({ page, app }) => {
+  await skip(page, 'fish');
+  await app.signIn(person('mine'));
+  await page.click('#settings-btn');
+  await expect(page.locator('[data-skip=fish]')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('#settings-dialog .icon-close');
+  await app.signOut();
+  await page.click('#settings-btn');
+  await expect(page.locator('[data-skip=fish]')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a food name with code in it is shown as text', async ({ page, app }) => {
+  const uid = await app.signIn(person('code'));
+  await meal(uid, '<img src=x onerror=alert(1)> stew', 400, 30);
+  await cardio(page, 'Run', 20);
+  await expect(card(page)).toContainText('<img src=x');
+  await expect(card(page).locator('img')).toHaveCount(0);
+});
+
+for (const [width, scheme] of [[360, 'light'], [360, 'dark'], [430, 'light']]) {
+  test(`the card, the summary and the food choices fit at ${width} wide in ${scheme}`, async ({ page, app }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.emulateMedia({ colorScheme: scheme });
+    const uid = await app.signIn(person('fit'));
+    await meal(uid, 'Grandma’s extra special slow cooked turkey and vegetable casserole', 400, 35, 60);
+    const check = async (box) => expect(await page.locator(box).evaluate((el) => ({
+      wide: document.documentElement.scrollWidth > innerWidth || el.scrollWidth > el.clientWidth + 1,
+      small: [...el.querySelectorAll('button')].filter((b) => b.offsetParent && (b.getBoundingClientRect().height < 43.5 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim())
+    })), box).toEqual({ wide: false, small: [] });
+    await app.add('leg press');
+    await app.check();
+    await app.finish();
+    await check('#summary-dialog');
+    // Otis has his own green, and the two numbers share a row
+    expect(await page.locator('#summary-after .g-skull').first().evaluate((el) => getComputedStyle(el).fill)).not.toBe('rgb(0, 0, 0)');
+    const tops = await page.locator('#summary-stats .kpi').evaluateAll((l) => l.map((k) => Math.round(k.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    await page.click('#summary-dialog form .btn');
+    await check('#after-card');
+    await cardio(page, 'Walk', 60);
+    await expect(card(page)).toContainText('Good after your walk');
+    await check('#after-card');
+    await app.tab('recovery');
+    await expect(page.locator('[data-part=legs]')).toContainText('Today · Walk');
+    await check('#panel-recovery');
+    await page.click('#settings-btn');
+    await check('#settings-dialog');
+  });
+}

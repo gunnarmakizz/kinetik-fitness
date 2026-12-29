@@ -65,6 +65,15 @@
           <span><span class="muted">This week</span> <strong id="week-count-text" class="tabular">0 of 4</strong> <span class="muted">workouts</span></span>
           <b>My progress ›</b>
         </button>
+        <!-- After today's workout: one food and three stretches -->
+        <div id="after-card" class="card stack-sm" hidden>
+          <div class="row-between">
+            <h3 id="after-title"></h3>
+            <span id="after-count" class="muted tabular"></span>
+          </div>
+          <div id="after-rows" class="after-list"></div>
+        </div>
+
         <!-- Strong streak, shown once Plus Ultra is earned -->
         <div id="streak-card" class="card compact-card stack-sm streak-card" hidden>
           <div class="row-between">
@@ -434,6 +443,11 @@
           <option value="6">6 workouts</option>
         </select>
       </label>
+      <div class="field-group">
+        <span id="skip-label" class="field-label">Foods I don’t eat</span>
+        <div id="skip-foods" class="skip-grid" role="group" aria-labelledby="skip-label"></div>
+        <span class="muted">Kinetik won’t suggest these. For allergies, always check the label.</span>
+      </div>
       <button id="install-app-btn" type="button" class="btn btn-primary full" hidden>Install Kinetik</button>
     </div>
   </dialog>
@@ -496,13 +510,7 @@
       </div>
       <div id="summary-stats" class="grid grid-2"></div>
       <div id="summary-prs" class="stack-sm"></div>
-      <div id="summary-stretch" class="stretch-offer">
-        <div>
-          <span id="summary-otis" class="otis-art"></span>
-          <p><strong>Stretch while you’re warm?</strong><br><span id="summary-stretch-text"></span></p>
-        </div>
-        <button id="summary-stretch-btn" type="button" class="btn btn-primary full">Stretch with Otis</button>
-      </div>
+      <div id="summary-after" class="after-list"></div>
       <form method="dialog"><button type="submit" autofocus class="btn btn-ghost full">Done</button></form>
     </div>
   </dialog>

@@ -226,8 +226,8 @@ test('Otis offers stretches for the workout that was just saved', async ({ page,
   await app.add('bench press');
   await app.check();
   await app.finish();
-  await expect(page.locator('#summary-stretch')).toBeVisible();
-  await page.click('#summary-stretch-btn');
+  await expect(page.locator('#summary-after')).toBeVisible();
+  await page.click('#summary-after [data-after-stretch]');
   await expect(page.locator('#summary-dialog')).toBeHidden();
   await expect(page.locator('#stretch-name')).toHaveText('Doorway Stretch');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');

@@ -27,6 +27,7 @@ import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS }
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
+import { SKIPS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
 import { SUPPLEMENTS, OWN_SUPPLEMENT, factsFor, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 import { PARTS, STRETCHES, partOf, everyStretch, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
@@ -166,6 +167,7 @@ const CHECKINS_KEY = 'kinetik.checkIns.v1';
 const PU_DONE_KEY = 'kinetik.puDone.v1';
 const STRETCHED_KEY = 'kinetik.stretched.v1';
 const SUPPLEMENTS_KEY = 'kinetik.supplements.v1';
+const SKIP_FOODS_KEY = 'kinetik.skipFoods.v1';
 const GOALS_KEY = 'kinetik.weeklyGoals.v1';
 const SETTINGS_KEY = 'kinetik.settings.v1';
 const WEEK_KEY = 'kinetik.week.v1';
@@ -343,6 +345,11 @@ function loadStretched(account) {
 const saveStretched = (ids) => writePhone(keyFor(STRETCHED_KEY), ids.length ? JSON.stringify({ day: dayKey(), ids }) : null);
 const loadSupplements = (account) => readSupplements(readPhoneObject(SUPPLEMENTS_KEY, account));
 const saveSupplements = (data) => writePhone(keyFor(SUPPLEMENTS_KEY), data.list.length ? packSupplements(data) : null);
+const loadSkips = (account) => {
+  const { ids } = readPhoneObject(SKIP_FOODS_KEY, account);
+  return Array.isArray(ids) ? SKIPS.map((s) => s.id).filter((id) => ids.includes(id)) : [];
+};
+const saveSkips = (ids) => writePhone(keyFor(SKIP_FOODS_KEY), ids.length ? JSON.stringify({ ids }) : null);
 const savePuDone = (map) => writePhone(keyFor(PU_DONE_KEY), JSON.stringify(map));
 
 // Remember which finishers were done today, after their workout is saved
@@ -506,7 +513,20 @@ function renderSettings() {
   const theme = document.documentElement.dataset.theme || 'auto';
   document.querySelectorAll('[data-set-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setTheme === theme)));
   document.querySelectorAll('[data-unit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === state.unit)));
+  const skips = loadSkips();
+  document.querySelectorAll('[data-skip]').forEach((b) => b.setAttribute('aria-pressed', String(skips.includes(b.dataset.skip))));
 }
+document.getElementById('skip-foods').innerHTML = SKIPS.map(({ id, name }) => `<button type="button" data-skip="${id}" aria-pressed="false" class="btn btn-ghost">${esc(name)}</button>`).join('');
+document.getElementById('skip-foods').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-skip]')?.dataset.skip;
+  if (!id) return;
+  const now = loadSkips();
+  // Pork is red meat, so it follows, and can still be changed on its own
+  const ids = id === 'red' ? ['red', 'pork'] : [id];
+  saveSkips(now.includes(id) ? now.filter((x) => !ids.includes(x)) : [...now, ...ids]);
+  renderToday();
+  renderUsualFoods();
+});
 document.getElementById('settings-btn').addEventListener('click', () => {
   renderSettings();
   settingsDlg.showModal();
@@ -556,6 +576,7 @@ function useAccount(user) {
     puDone: loadPuDone(''),
     stretched: loadStretched(''),
     supplements: loadSupplements(''),
+    skips: loadSkips(''),
     goals: loadGoals(''),
     week: loadWeek(''),
     settings: loadSettings('')
@@ -573,13 +594,14 @@ function useAccount(user) {
     savePuDone({ ...guest.puDone, ...loadPuDone() });
     saveStretched([...new Set([...loadStretched(), ...guest.stretched])]);
     saveSupplements(mergeSupplements(loadSupplements(), guest.supplements));
+    saveSkips([...loadSkips(), ...guest.skips]);
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
     // Not marked as a change: a week already saved to the account comes first
     if (guest.week?.id || !loadWeek()) {
       keepWeek(guest.week);
       writePhone(keyFor(WEEK_PENDING_KEY), null);
     }
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, SKIP_FOODS_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
 
@@ -1155,6 +1177,7 @@ document.getElementById('week-own').addEventListener('click', () => { weekDlg.cl
 // ============== TODAY ==============
 function renderToday() {
   renderSettings();
+  renderAfter();
   document.getElementById('weekly-goal-select').value = String(state.weeklyGoal);
 
   const week = myWeek();
@@ -1752,19 +1775,17 @@ async function finishSession() {
     document.getElementById('summary-prs').innerHTML = newPrs.length
       ? newPrs.map((p) => `<div class="badge" style="width:100%;justify-content:space-between;padding:8px 12px"><span>New best · ${esc(p.name)}</span><strong>${p.val}</strong></div>`).join('')
       : '';
-    const muscles = [...new Set(completedEx.map(muscleOf).filter(Boolean))];
-    const parts = [...new Set(muscles.map(partOf))];
-    document.getElementById('summary-otis').innerHTML = otisSvg(0, 3);
-    document.getElementById('summary-stretch-text').textContent = `3 easy ones${parts.length === 1 ? ` for your ${PARTS.find((p) => p.id === parts[0]).name.toLowerCase()}` : ''}. 5 slow breaths each.`;
+    afterSummary = { type: 'strength', name, date: session.finishedAt, exercises: completedEx };
+    renderAfter();
     const dlg = document.getElementById('summary-dialog');
     dlg.showModal();
     dlg.addEventListener('close', () => {
       const stretch = dlg.returnValue === 'stretch';
+      const workout = afterSummary;
       dlg.returnValue = '';
-      if (!stretch) { switchTab('today'); return; }
-      recoveryPart = null;
-      switchTab('recovery');
-      openStretches(pickStretches(muscles));
+      afterSummary = null;
+      if (stretch) stretchAfter(workout);
+      else switchTab('today');
     }, { once: true });
   } catch (err) {
     finishFailed(err);
@@ -1773,7 +1794,77 @@ async function finishSession() {
   }
 }
 finishBtns.forEach((b) => b.addEventListener('click', finishSession));
-document.getElementById('summary-stretch-btn').addEventListener('click', () => document.getElementById('summary-dialog').close('stretch'));
+
+// After a workout: one food and three stretches. It shows on the summary, then waits on Today until the day ends.
+let afterSummary = null;
+const afterToday = () => state.workouts
+  .filter((w) => dayKey(w.date) === dayKey() && musclesIn(w).length)
+  .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+function afterRows(workout, characters) {
+  const today = dayKey();
+  const meals = state.nutritionLogs.filter((m) => m.day === today);
+  const eaten = (key) => meals.reduce((sum, m) => sum + clampNum(m[key], 0, 15000, 0), 0);
+  const long = isLong(workout);
+  const left = state.proteinTarget - eaten('protein');
+  const { food, added } = afterFood({
+    logs: state.nutritionLogs, today, since: String(workout.date), skips: loadSkips(), long,
+    avoid: loadSupplements().list.map((s) => s.name), calLeft: state.calorieTarget - eaten('calories')
+  });
+  const { name, serving } = foodParts(String(food.label));
+  const hit = left <= 0 && !long && !added;
+  const carbs = Math.round(food.carbs), protein = Math.round(food.protein);
+  const foodText = added ? 'Added to your food today.'
+    : hit ? 'You hit your protein goal today.'
+    : `${serving ? `${serving}. ` : ''}${long ? `Has ${carbs}g carbs to refill your energy, and ${protein}g protein.` : `Has ${protein}g protein. You have ${left}g left today.`}`;
+
+  const muscles = musclesIn(workout);
+  const parts = [...new Set(muscles.map(partOf))];
+  const word = parts.length === 1 ? PARTS.find((p) => p.id === parts[0]).word : '';
+  const stretched = loadStretched();
+  const loose = pickStretches(muscles).every((id) => stretched.includes(id));
+  const check = '<span class="check-btn after-done" role="img" aria-label="Done">✓</span>';
+  const row = (art, title, text, action) => `<div class="after-row">${characters ? `<span class="after-art">${art}</span>` : ''}<span class="grow"><strong>${title}</strong><span class="muted">${text}</span></span>${action}</div>`;
+  return {
+    title: workout.type === 'cardio' ? `Good after your ${{ Bike: 'ride' }[workout.name] || workout.name.toLowerCase()}` : word ? `Good after ${word} day` : 'Good after this workout',
+    done: Number(added || hit) + Number(loose),
+    food,
+    html: row(sproutSvg(), hit ? 'Protein' : esc(name), esc(foodText), added || hit ? check : `<button type="button" data-after-food aria-label="Add ${esc(name)}" class="btn btn-ghost">Add</button>`)
+      + row(`<span class="otis-art">${otisSvg(loose ? 3 : 0, 3)}</span>`, `3 easy ${word ? `${word} ` : ''}stretches`, loose ? 'All stretched out.' : '5 slow breaths each, with Otis.', loose ? check : '<button type="button" data-after-stretch class="btn btn-ghost">Start</button>')
+  };
+}
+function renderAfter() {
+  if (afterSummary) {
+    const { title, html } = afterRows(afterSummary, true);
+    document.getElementById('summary-after').innerHTML = `<h2>${title}</h2>${html}`;
+  }
+  const workout = afterToday();
+  document.getElementById('after-card').hidden = !workout;
+  if (!workout) return;
+  const { title, done, html } = afterRows(workout, false);
+  document.getElementById('after-title').textContent = title;
+  document.getElementById('after-count').textContent = `${done} of 2 done`;
+  document.getElementById('after-rows').innerHTML = html;
+}
+function stretchAfter(workout) {
+  recoveryPart = null;
+  switchTab('recovery');
+  openStretches(pickStretches(musclesIn(workout)));
+}
+let afterSaving = false;
+async function addAfterFood(workout) {
+  if (afterSaving || !workout) return;
+  afterSaving = true;
+  await saveMeal(afterRows(workout, false).food, true);
+  afterSaving = false;
+}
+document.getElementById('summary-after').addEventListener('click', (e) => {
+  if (e.target.closest('[data-after-food]')) addAfterFood(afterSummary);
+  else if (e.target.closest('[data-after-stretch]')) document.getElementById('summary-dialog').close('stretch');
+});
+document.getElementById('after-rows').addEventListener('click', (e) => {
+  if (e.target.closest('[data-after-food]')) addAfterFood(afterToday());
+  else if (e.target.closest('[data-after-stretch]')) stretchAfter(afterToday());
+});
 
 // Exercise Picker. Also starts a workout without a plan: the first pick begins it.
 const pickerDlg = document.getElementById('exercise-picker-dialog');
@@ -2183,10 +2274,10 @@ function foodRow(food, action) {
 
 // The foods logged most often, topped up with common ones until there are enough
 const STARTER_FOODS = [
-  { label: 'Protein Shake', calories: 150, protein: 30, carbs: 3, fat: 2 },
-  { label: 'Yogurt Bowl', calories: 280, protein: 24, carbs: 32, fat: 6 },
-  { label: 'Chicken & Rice', calories: 540, protein: 48, carbs: 60, fat: 12 },
-  { label: 'Eggs & Toast', calories: 420, protein: 24, carbs: 36, fat: 20 }
+  { label: 'Protein Shake', calories: 150, protein: 30, carbs: 3, fat: 2, has: ['dairy'] },
+  { label: 'Yogurt Bowl', calories: 280, protein: 24, carbs: 32, fat: 6, has: ['dairy', 'nuts', 'gluten'] },
+  { label: 'Chicken & Rice', calories: 540, protein: 48, carbs: 60, fat: 12, has: ['chicken'] },
+  { label: 'Eggs & Toast', calories: 420, protein: 24, carbs: 36, fat: 20, has: ['eggs', 'gluten', 'dairy'] }
 ];
 function renderUsualFoods() {
   const seen = new Map();
@@ -2199,7 +2290,9 @@ function renderUsualFoods() {
       else seen.set(key, { times: 1, food: { label, calories, protein, carbs, fat } });
     });
   const mine = [...seen.values()].sort((a, b) => b.times - a.times).slice(0, 4).map((x) => x.food);
-  const starters = STARTER_FOODS.filter((f) => !seen.has(f.label.toLowerCase())).slice(0, 4 - mine.length);
+  const skips = loadSkips();
+  const starters = [...STARTER_FOODS, ...AFTER_FOODS.filter((f) => !STARTER_FOODS.some((s) => s.label === f.label))]
+    .filter((f) => suits(f, skips) && !seen.has(f.label.toLowerCase())).slice(0, 4 - mine.length);
   document.getElementById('usual-title').textContent = mine.length ? 'Your usual foods' : 'Quick add';
   document.getElementById('usual-list').innerHTML = [...mine, ...starters].map((f) => foodRow(f,
     `<button type="button" data-preset="${esc(JSON.stringify(f))}" aria-label="Add ${esc(f.label)}" class="btn btn-ghost add-btn">+</button>`)).join('');
@@ -2262,14 +2355,14 @@ document.getElementById('nutrition-day-input').addEventListener('change', (e) =>
   renderFood();
 });
 
-async function saveMeal(entry) {
+async function saveMeal(entry, today = false) {
   const label = String(entry?.label ?? '').trim().slice(0, 80);
   if (!label) { showToast('Enter a food name'); return false; }
   const calories = Math.round(clampNum(entry?.calories, 0, 15000, 0));
   const protein = Math.round(clampNum(entry?.protein, 0, 1000, 0));
   const carbs = Math.round(clampNum(entry?.carbs, 0, 2000, 0));
   const fat = Math.round(clampNum(entry?.fat, 0, 1000, 0));
-  const day = () => { startNewDay(); return state.selectedDay; };
+  const day = () => { startNewDay(); return today ? dayKey() : state.selectedDay; };
   try {
     const user = await requireAuthUser();
     await addEntry('nutritionLogs', {
@@ -2622,16 +2715,21 @@ let recoveryPart = null;
 let moreOpen = false;
 let otisDrawn = null;
 const muscleOf = ({ id }) => EX_MAP[guideFor({ id, name: EX_MAP[id]?.name || String(id) })]?.muscle;
+const musclesIn = (w) => [...new Set(w.type === 'cardio' ? CARDIO_MUSCLES[w.name] || [] : (w.exercises || []).map(muscleOf).filter(Boolean))];
+// The kind of cardio that worked the legs last, if it was not lifting
+let legsFrom = '';
 // Days since each body part and each muscle was trained, from saved workouts
 function trainedAgo() {
   const today = Date.parse(dayKey());
   const ago = {};
+  legsFrom = '';
   for (const h of state.workouts) {
-    if (h.type !== 'strength') continue;
     const days = Math.max(0, Math.round((today - Date.parse(dayKey(h.date))) / 86400000));
-    for (const muscle of (h.exercises || []).map(muscleOf)) {
+    if (!Number.isFinite(days)) continue;
+    for (const muscle of musclesIn(h)) {
       const part = partOf(muscle);
-      if (part && Number.isFinite(days)) for (const key of [part, muscle]) ago[key] = Math.min(ago[key] ?? Infinity, days);
+      if (part === 'legs' && days < (ago.legs ?? Infinity)) legsFrom = h.type === 'cardio' ? h.name : '';
+      if (part) for (const key of [part, muscle]) ago[key] = Math.min(ago[key] ?? Infinity, days);
     }
   }
   return ago;
@@ -2660,7 +2758,7 @@ function renderRecovery() {
   otisDrawn = { key, done };
 
   document.getElementById('body-map').innerHTML = bodyMap(ago, recoveryPart);
-  document.getElementById('part-list').innerHTML = PARTS.map(({ id, name }) => `<button type="button" data-part="${id}" aria-pressed="${id === recoveryPart}" class="part-row"><i class="swatch" data-ago="${agoShade(ago[id])}"></i><span><strong>${name}</strong><span class="muted">${agoText(ago[id])}</span></span></button>`).join('');
+  document.getElementById('part-list').innerHTML = PARTS.map(({ id, name }) => `<button type="button" data-part="${id}" aria-pressed="${id === recoveryPart}" class="part-row"><i class="swatch" data-ago="${agoShade(ago[id])}"></i><span><strong>${name}</strong><span class="muted">${agoText(ago[id])}${id === 'legs' && legsFrom && ago.legs < 2 ? ` · ${esc(legsFrom)}` : ''}</span></span></button>`).join('');
   const word = PARTS.find((p) => p.id === recoveryPart)?.word;
   document.getElementById('stretch-heading').textContent = word ? `${word[0].toUpperCase()}${word.slice(1)} stretches` : 'Easy stretches';
   document.getElementById('stretch-all').hidden = !recoveryPart;
@@ -2684,6 +2782,7 @@ function markStretch(id, on) {
   const others = loadStretched().filter((x) => x !== id);
   saveStretched(on ? [...others, id] : others);
   renderRecovery();
+  renderAfter();
 }
 document.getElementById('panel-recovery').addEventListener('click', (e) => {
   const part = e.target.closest('[data-part]')?.dataset.part || e.target.closest('[data-body]')?.dataset.body;
@@ -2947,7 +3046,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, SKIP_FOODS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');

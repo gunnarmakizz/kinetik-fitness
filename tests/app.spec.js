@@ -1191,6 +1191,6 @@ for (const width of [320, 360, 390, 430]) {
     const tops = await page.locator('.tab-icon').evaluateAll((l) => [...new Set(l.map((i) => Math.round(i.getBoundingClientRect().top)))]);
     expect(tops, 'tab icons line up').toHaveLength(1);
     await page.click('[data-rm-ex]'); await check('undo');
-    await page.click('#finish-session-btn'); await expect(page.locator('#summary-stretch')).toBeVisible(); await check('workout saved');
+    await page.click('#finish-session-btn'); await expect(page.locator('#summary-after')).toBeVisible(); await check('workout saved');
   });
 }

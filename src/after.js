@@ -1,0 +1,71 @@
+// What fits after a workout: one food and three stretches.
+// Mayo Clinic suggests protein within about two hours (15 to 30 grams is one of its ranges), and carbs to refill energy.
+export const SKIPS = [
+  { id: 'red', name: 'Red meat', words: /beef|steak|burger|lamb|mutton|gyro|veal|venison|bison|goat(?! cheese)|brisket|meatball|meatloaf|\bmeat\b|^chili\b|sirloin|ribeye|jerky|pastrami|sloppy joe|bolognese|stroganoff|shepherd|hot dog|corn dog|pot roast/ },
+  { id: 'pork', name: 'Pork', words: /pork|bacon|\bham\b|sausage|pepperoni|salami|prosciutto|chorizo|bratwurst|carnitas|bologna|hot dog|corn dog|spare ?ribs|\bribs\b|dumpling|egg roll|jambalaya|gumbo/ },
+  { id: 'chicken', name: 'Chicken & turkey', words: /chicken|turkey|\bduck\b|poultry|\bwings\b/ },
+  { id: 'fish', name: 'Fish', words: /fish|salmon|\blox\b|tuna|tilapia|\bcod\b|trout|halibut|mahi|sardine|anchov|sushi|shrimp|prawn|crab|lobster|scallops?\b|clam|mussel|seafood|paella|jambalaya|gumbo/ },
+  { id: 'dairy', name: 'Dairy', words: /milk|cheese|yogurt|yoghurt|butter|cream|whey|casein|latte|cappuccino|mocha|pizza|quesadilla|lasagna|alfredo|parmesan|mozzarella|cheddar|ricotta|feta|protein shake|toast/ },
+  { id: 'eggs', name: 'Eggs', words: /\beggs?\b|omelet|frittata|quiche|mayo|french toast/ },
+  { id: 'nuts', name: 'Nuts', words: /\bnuts?\b|almond|peanut|cashew|walnut|pecan|pistachio|macadamia|hazelnut|granola|trail mix|pad thai|satay/ },
+  { id: 'gluten', name: 'Gluten', words: /bread|toast|pasta|spaghetti|noodle|ramen|macaroni|lasagna|ravioli|bagel|\bbuns?\b|\brolls?\b|wrap|tortilla|sandwich|\bsub\b|pizza|cereal|\boat|granola|waffle|pancake|burger|burrito|quesadilla|cracker|cookie|cake|muffin|biscuit|pretzel|\bpie\b|barley|couscous|bulgur|seitan|naan|pita|beer|dumpling|breaded|nuggets/ }
+];
+// Names that only sound like something else
+const NOT_REALLY = [
+  [/(turkey|chicken|salmon|tuna|fish|veggie|vegetable|vegan|plant|bean|cauliflower|portobello|mushroom)([ -]based)? (burger|steak|meatball|sausage|bacon|jerky|ham)s?/g, (id) => (id === 'gluten' ? '$1 $3' : '$1')],
+  [/(peanut|almond|cashew|nut|apple) butter/g, () => '$1'],
+  [/(almond|soy|oat|coconut|rice|cashew) ?milk( drink)?/g, () => '$1'],
+  [/butternut/g, () => ''],
+  [/buttermilk/g, () => 'milk'],
+  [/gluten[ -]free [\w ]+/g, (id) => (id === 'gluten' ? '' : '$&')],
+  [/corn tortilla/g, () => 'corn'],
+  [/rice noodle/g, () => 'rice']
+];
+export const eats = (name, skips) => skips.every((id) => {
+  const skip = SKIPS.find((s) => s.id === id);
+  const clean = NOT_REALLY.reduce((text, [from, to]) => text.replace(from, to(id)), String(name).toLowerCase());
+  return !skip?.words.test(clean);
+});
+
+// Suggestions for someone who has not logged much yet. `has` lists what someone may not eat.
+export const AFTER_FOODS = [
+  { label: 'Chicken & Rice', calories: 540, protein: 48, carbs: 60, fat: 12, has: ['chicken'] },
+  { label: 'Eggs & Toast', calories: 420, protein: 24, carbs: 36, fat: 20, has: ['eggs', 'gluten', 'dairy'] },
+  { label: 'Salmon (4 oz cooked)', calories: 234, protein: 25, carbs: 0, fat: 14, has: ['fish'] },
+  { label: 'Yogurt Bowl', calories: 280, protein: 24, carbs: 32, fat: 6, has: ['dairy', 'nuts', 'gluten'] },
+  { label: 'Sirloin steak (4 oz cooked)', calories: 213, protein: 34, carbs: 0, fat: 7, has: ['red'] },
+  { label: 'Lentils (1 cup cooked)', calories: 230, protein: 18, carbs: 40, fat: 1, has: [] },
+  { label: 'Tofu, firm (1/2 cup)', calories: 181, protein: 22, carbs: 4, fat: 11, has: [] },
+  { label: 'Edamame (1 cup shelled)', calories: 188, protein: 18, carbs: 14, fat: 8, has: [] }
+];
+export const suits = (food, skips) => eats(food.label, skips) && !food.has?.some((id) => skips.includes(id));
+
+const LONG_CARDIO = 60 * 60;
+export const isLong = (w) => w.type === 'cardio' && w.name !== 'Walk' && Number(w.durationSec) >= LONG_CARDIO;
+
+// The food to suggest, or the one logged since the workout. Someone's own usual foods come first.
+export function afterFood({ logs, today, since, skips, avoid, calLeft, long }) {
+  const enough = (f) => Number(f.protein) >= 15 && (!long || Number(f.carbs) >= 30);
+  const now = logs.filter((m) => m.day === today);
+  const added = now.filter((m) => enough(m) && String(m.createdAt || '') >= since).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0];
+  if (added) return { food: added, added: true };
+  const key = (m) => String(m.label || '').trim().toLowerCase();
+  const mine = new Map();
+  logs.filter((m) => m.day < today && key(m)).sort((a, b) => b.day.localeCompare(a.day)).forEach((m) => {
+    if (mine.has(key(m))) mine.get(key(m)).times++;
+    else mine.set(key(m), { times: 1, food: m });
+  });
+  const usual = [...mine.values()].sort((a, b) => b.times - a.times).map((x) => x.food);
+  const eaten = now.map(key);
+  const fitting = [...usual, ...AFTER_FOODS].filter((f) => enough(f) && suits(f, skips) && !avoid.some((name) => key(f).startsWith(name.toLowerCase())));
+  const fresh = fitting.filter((f) => !eaten.includes(key(f)));
+  const list = fresh.length ? fresh : fitting;
+  return { food: list.find((f) => Number(f.calories) <= calLeft) || [...list].sort((a, b) => a.calories - b.calories)[0], added: false };
+}
+
+// The leg muscles each kind of cardio works
+export const CARDIO_MUSCLES = {
+  Run: ['Calves', 'Quads', 'Hamstrings'],
+  Walk: ['Calves', 'Hamstrings', 'Quads'],
+  Bike: ['Quads', 'Glutes', 'Hamstrings']
+};
