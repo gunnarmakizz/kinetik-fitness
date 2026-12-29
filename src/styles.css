@@ -552,12 +552,12 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .figure-art .otis .g-shell { fill: var(--shell); stroke: var(--shell-edge); stroke-width: 4; }
 .figure-art .otis .g-shell-line { stroke: var(--shell-edge); stroke-width: 3; }
 .figure-art .otis .g-face { stroke: #16201b; }
-.figure-art .otis .g-skull, .otis-art .g-skull { fill: var(--otis); stroke: var(--otis); stroke-width: 2; }
-.figure-art .otis .g-spot, .otis-art .g-spot { fill: var(--otis-far); }
-.figure-art .otis .g-beard, .otis-art .g-beard { fill: #fff; stroke: #b9c4b4; stroke-width: 1; }
-.figure-art .otis .g-lens, .otis-art .g-lens { fill: rgb(255 255 255 / 0.45); stroke: #4a3a22; stroke-width: 1.2; }
-.figure-art .otis .g-lid, .otis-art .g-lid { fill: none; stroke: #16201b; stroke-width: 1.8; stroke-linecap: round; }
-.figure-art .otis .g-brow, .otis-art .g-brow { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; }
+.figure-art .otis .g-skull, .otis-art .g-skull, #body-map .g-skull { fill: var(--otis); stroke: var(--otis); stroke-width: 2; }
+.figure-art .otis .g-spot, .otis-art .g-spot, #body-map .g-spot { fill: var(--otis-far); }
+.figure-art .otis .g-beard, .otis-art .g-beard, #body-map .g-beard { fill: #fff; stroke: #b9c4b4; stroke-width: 1; }
+.figure-art .otis .g-lens, .otis-art .g-lens, #body-map .g-lens { fill: rgb(255 255 255 / 0.45); stroke: #4a3a22; stroke-width: 1.2; }
+.figure-art .otis .g-lid, .otis-art .g-lid, #body-map .g-lid { fill: none; stroke: #16201b; stroke-width: 1.8; stroke-linecap: round; }
+.figure-art .otis .g-brow, .otis-art .g-brow, #body-map .g-brow { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; }
 /* Where a stretch is felt */
 .figure-art .g-towel { stroke: #6f9fc4; stroke-width: 4; }
 .figure-art .g-warm, .figure-art .g-hot { stroke: var(--warm); stroke-width: 12; opacity: 0.35; }
@@ -769,24 +769,26 @@ dialog[open] { display: flex; flex-direction: column; }
 @keyframes otisHop { 0%, 100% { transform: none; } 15% { transform: scale(1.05, 0.93); } 45% { transform: translateY(-7px); } 75% { transform: scale(1.03, 0.96); } }
 @keyframes pieceIn { from { fill: var(--shell-edge); } 60% { fill: #a5e5b9; } }
 
-/* Recovery: the more recently a part was trained, the stronger its colour */
-#panel-recovery { --ago-1: #1f4d38; --ago-2: #4f8d6d; --ago-3: #93c0a0; --ago-4: #d0e2d2; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #panel-recovery { --ago-1: #d2e8d4; --ago-2: #7fb393; --ago-3: #467a5e; --ago-4: #274437; } }
-:root[data-theme="dark"] #panel-recovery { --ago-1: #d2e8d4; --ago-2: #7fb393; --ago-3: #467a5e; --ago-4: #274437; }
+/* Recovery: the more recently a part was trained, the warmer it glows on Otis */
+#panel-recovery { --ago-1: #d9492f; --ago-2: #ea7d5c; --ago-3: #f3ab8a; --ago-4: #f6d3b8; }
 .map-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px; }
-#body-map { display: flex; gap: 10px; flex: 1 1 0; min-width: 0; max-width: 200px; }
+#body-map { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; max-width: 226px; }
 #body-map svg { flex: 1 1 0; min-width: 0; display: block; }
 #body-map [data-body] { cursor: pointer; }
 #body-map [data-ago], .swatch { fill: var(--ago); background: var(--ago); }
-#body-map [data-ago="none"], .swatch[data-ago="none"] { fill: var(--card); background: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 3 3; }
+#body-map [data-ago] { stroke: rgb(20 45 33 / 0.35); }
+.swatch { box-shadow: inset 0 0 0 1px rgb(20 45 33 / 0.3); }
+#body-map [data-ago="none"] { fill: rgb(31 70 52 / 0.13); stroke: rgb(31 70 52 / 0.45); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.swatch[data-ago="none"] { background: none; box-shadow: none; }
 [data-ago="1"] { --ago: var(--ago-1); }
 [data-ago="2"] { --ago: var(--ago-2); }
 [data-ago="3"] { --ago: var(--ago-3); }
 [data-ago="4"] { --ago: var(--ago-4); }
-#body-map .on { stroke: var(--foreground); stroke-width: 2.5; stroke-dasharray: none; }
-#body-map .m-rest { fill: var(--secondary); }
-.g-m-ink { fill: var(--foreground); }
-.g-m-smile { fill: none; stroke: var(--foreground); stroke-width: 2; stroke-linecap: round; }
+#body-map .on { stroke: #16201b; stroke-width: 3; stroke-dasharray: none; }
+#body-map .m-skin { fill: var(--otis); }
+#body-map .m-belly { fill: var(--belly); }
+#body-map .m-shell { fill: var(--shell); stroke: var(--shell-edge); stroke-width: 3.5; }
+#body-map .m-plates { fill: none; stroke: var(--shell-edge); stroke-width: 2.6; stroke-linejoin: round; pointer-events: none; }
 #part-list { display: grid; gap: 2px; flex: none; }
 .part-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 8px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
 .part-row strong, .part-row .muted { display: block; font-size: 14px; line-height: 1.25; }

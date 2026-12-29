@@ -285,3 +285,32 @@ test('on a day without a workout, Recovery says to warm up before stretching', a
   await expect(page.locator('[data-part=chest]')).toContainText('Today');
   await expect(page.locator('#stretch-warm')).toBeHidden();
 });
+
+test('Otis is the body chart, and recent parts glow warm', async ({ page, app }) => {
+  const uid = await app.signIn(person('chart'));
+  await app.tab('recovery');
+  const map = page.locator('#body-map');
+  await expect(map.locator('svg')).toHaveCount(2);
+  // His face on the front, his shell on the back
+  await expect(map.locator('svg').first().locator('.g-lens')).toHaveCount(2);
+  await expect(map.locator('svg').last().locator('.g-lens')).toHaveCount(0);
+  const back = map.locator('[data-body=back] ellipse');
+  await expect(back).toHaveCount(1);
+  await lift(uid, [['row', [100, 8]]], daysAgo(1));
+  await lift(uid, [['bench', [185, 8]]], daysAgo(3));
+  await expect(map.locator('[data-body=back]')).toHaveAttribute('data-ago', '1');
+  await expect(map.locator('[data-body=chest]')).toHaveAttribute('data-ago', '3');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const rgb = (part) => map.locator(`[data-body=${part}]`).first().evaluate((el) => getComputedStyle(el).fill.match(/\d+/g).map(Number));
+    const [red, peach] = [await rgb('back'), await rgb('chest')];
+    for (const [r, g, b] of [red, peach]) expect(r).toBeGreaterThan(Math.max(g, b) + 30);
+    expect(red[1]).toBeLessThan(peach[1] - 60);
+    // The dot beside each name matches
+    const dot = await page.locator('[data-part=back] .swatch').evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number));
+    expect(dot).toEqual(red);
+  }
+  // Tapping his shell picks the back
+  await back.click();
+  await expect(page.locator('[data-part=back]')).toHaveAttribute('aria-pressed', 'true');
+});

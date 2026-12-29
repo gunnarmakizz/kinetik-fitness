@@ -1,5 +1,10 @@
 // Otis looks after Recovery, and Blaze belongs to Plus Ultra. Bell and Ace live in guide.js.
-import { skeleton, at, xy, line, disc, move, glasses, HEADS } from './guide.js';
+import { skeleton, at, xy, line, disc, move, glasses, HEADS, BEARD } from './guide.js';
+
+// Otis's head from the front, and from behind
+const LOOK = HEADS.otis[0] + [-6, 6].map((x) => `<circle class="g-cheek" cx="${x * 1.65}" cy="5" r="2.1"/>${glasses(x, Math.sign(x))}`).join('');
+export const OTIS_FACE = `${LOOK}<path class="g-o-smile" d="M-4.5 7q4.5 4.5 9 0"/>`;
+export const OTIS_SKULL = HEADS.otis[0].replace(BEARD, '');
 
 // Otis has one piece of shell for each stretch of the day. A piece lights up when a stretch is done.
 export function otisSvg(done, total) {
@@ -10,11 +15,8 @@ export function otisSvg(done, total) {
     const lit = i < done ? ` g-o-lit${i === done - 1 ? ' g-o-new' : ''}` : '';
     return `<path class="g-o-piece${lit}" d="M50 80L${rim.map(xy).join('L')}Z"/>`;
   });
-  const smile = done >= total
-    ? '<path class="g-o-ink" d="M-6 6.5h12a6 6 0 0 1-12 0Z"/>'
-    : '<path class="g-o-smile" d="M-4.5 7q4.5 4.5 9 0"/>';
-  const face = [-6, 6].map((x) => `<circle class="g-cheek" cx="${x * 1.65}" cy="5" r="2.1"/>${glasses(x, Math.sign(x))}`).join('');
-  return `<svg viewBox="0 0 100 86" aria-hidden="true"><g>${pieces.join('')}<g transform="translate(50 51) scale(1.35)">${HEADS.otis[0]}${face}${smile}</g></g></svg>`;
+  const face = done >= total ? LOOK + '<path class="g-o-ink" d="M-6 6.5h12a6 6 0 0 1-12 0Z"/>' : OTIS_FACE;
+  return `<svg viewBox="0 0 100 86" aria-hidden="true"><g>${pieces.join('')}<g transform="translate(50 51) scale(1.35)">${face}</g></g></svg>`;
 }
 
 // Sprout knows about supplements

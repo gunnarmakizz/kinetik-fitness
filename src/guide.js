@@ -601,11 +601,12 @@ export function skeleton(ex, pos) {
   return { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe: foot(leg, 1), toeFar: foot(legFar, -1, p.Toe ?? (front ? null : undefined)) };
 }
 
+export const BEARD = '<path class="g-beard" d="M-9 11Q-8 24 1 29Q0 25 4 24Q9 20 9 11Z"/>';
 export const HEADS = {
   // A kettlebell
   bell: ['<path class="g-grip" d="M-9 -12Q-14 -27 0 -27Q14 -27 9 -12"/><path class="g-skull" d="M-11 13Q-17.5 8 -17.5 0A17.5 17.5 0 0 1 17.5 0Q17.5 8 11 13Z"/>', ''],
   // An old turtle: spots on top and a small beard
-  otis: [`<path class="g-beard" d="M-9 11Q-8 24 1 29Q0 25 4 24Q9 20 9 11Z"/><circle class="g-skull" cx="0" cy="0" r="16"/>${[[-7, -11.5, 2.2], [0, -13.5, 1.8], [6.5, -11.5, 1.6]].map(([x, y, r]) => disc('spot', [x, y], r)).join('')}`, ''],
+  otis: [`${BEARD}<circle class="g-skull" cx="0" cy="0" r="16"/>${[[-7, -11.5, 2.2], [0, -13.5, 1.8], [6.5, -11.5, 1.6]].map(([x, y, r]) => disc('spot', [x, y], r)).join('')}`, ''],
   // Hair under the face, a headband over it
   ace: ['<path class="g-hair" d="M-15 -8Q-13 -24 3 -22Q16 -20 16 -7Z"/><path class="g-hair" d="M-4 -20q-3 -6 4 -8q-1 4 6 5q4 1 3 5z"/><circle class="g-skull" cx="0" cy="0" r="16"/>',
     '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/>']

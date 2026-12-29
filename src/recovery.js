@@ -4,6 +4,7 @@
 // Cleveland Clinic, MedlinePlus, Merck Manual, Saint Luke's, UMass Memorial and CommonSpirit. Butterfly, Side Lunge,
 // Belly Stretch, Thread the Needle, Wall Arm Stretch and the two hip stretches follow general fitness guides.
 import { line, disc, move, at, xy, mix, skeleton, figureSvg, drawFigure, positionAt } from './guide.js';
+import { OTIS_FACE, OTIS_SKULL } from './crew.js';
 
 export const PARTS = [
   { id: 'chest', name: 'Chest', word: 'chest', muscles: ['Chest'] },
@@ -224,20 +225,24 @@ export const stretchSvg = (id, pos, label, flip = false) => figureSvg(STRETCHES[
 /* The body map. `ago` gives the days since each part was trained. */
 const shade = (days) => (days === undefined ? 'none' : String(Math.min(4, Math.max(1, days))));
 const block = (x, y, w, h, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`;
-const SIDE = {
-  shoulders: block(18, 48, 17, 20, 8.5) + block(85, 48, 17, 20, 8.5),
-  arms: block(17, 71, 14, 52, 7) + block(89, 71, 14, 52, 7)
+const oval = (x, y, rx, ry) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`;
+// The same shape on his left and his right
+const pair = (x, y, w, h, r) => block(x, y, w, h, r) + block(120 - x - w, y, w, h, r);
+const LIMBS = {
+  shoulders: pair(17.5, 50, 15.5, 19, 7.7),
+  arms: pair(18, 73, 12.5, 40, 6.2),
+  legs: pair(40, 132, 16, 40, 7.5) + pair(41.5, 179, 13, 34, 6.5)
 };
-const SHINS = block(40, 177, 16.5, 42, 8) + block(63.5, 177, 16.5, 42, 8);
-const FRONT_BODY = { ...SIDE,
-  chest: block(38, 48, 20.5, 28, 8) + block(61.5, 48, 20.5, 28, 8),
-  core: block(39, 79, 42, 43, 9),
-  legs: block(38, 126, 20.5, 48, 9) + block(61.5, 126, 20.5, 48, 9) + SHINS };
-const BACK_BODY = { ...SIDE,
-  back: block(38, 48, 44, 50, 10),
-  legs: block(38, 101, 44, 24, 11) + block(38, 128, 20.5, 46, 9) + block(61.5, 128, 20.5, 46, 9) + SHINS };
-const FACE = `${disc('m-ink', [54, 23], 2)}${disc('m-ink', [66, 23], 2)}<path class="g-m-smile" d="M55 29q5 5 10 0"/>`;
-const body = (blocks, ago, picked, face = '') => `<svg viewBox="12 2 96 232"><g class="m-rest"><circle cx="60" cy="24" r="17"/>${block(38, 222, 19, 10, 5)}${block(63, 222, 19, 10, 5)}</g>${face}${
-  Object.entries(blocks).map(([id, art]) => `<g data-body="${id}" data-ago="${shade(ago[id])}"${id === picked ? ' class="on"' : ''}>${art}</g>`).join('')}</svg>`;
-export const bodyMap = (ago, picked) => body(FRONT_BODY, ago, picked, FACE) + body(BACK_BODY, ago, picked);
+const FRONT_BODY = { ...LIMBS, chest: pair(40.5, 54, 18, 24, 7), core: block(41, 82, 38, 36, 9) };
+// Otis from the front and from behind, where his shell shows his back
+const SKIN = `<g class="m-skin">${pair(15, 47, 20.5, 80, 10.2)}${pair(37, 118, 22, 100, 10)}${oval(46, 221, 12.5, 7.5)}${oval(74, 221, 12.5, 7.5)}</g>`;
+const PLATES = '<path class="m-plates" d="M60 60L74 69V91L60 100L46 91V69ZM60 60V49M74 69L83 62M74 91L83 104M60 100V121M46 91L37 104M46 69L37 62"/>';
+const head = (art) => `<g transform="translate(60 27) scale(1.22)">${art}</g>`;
+const otis = (art) => `<svg viewBox="10 -1 100 234">${art}</svg>`;
+export function bodyMap(ago, picked) {
+  const part = (id, art) => `<g data-body="${id}" data-ago="${shade(ago[id])}"${id === picked ? ' class="on"' : ''}>${art}</g>`;
+  const parts = (list) => Object.entries(list).map(([id, art]) => part(id, art)).join('');
+  return otis(`<g class="m-shell">${oval(60, 86, 38, 47)}</g>${SKIN}<g class="m-belly">${block(35, 46, 50, 80, 15)}</g>${parts(FRONT_BODY)}${head(OTIS_FACE)}`)
+    + otis(`${SKIN}${parts(LIMBS)}${head(OTIS_SKULL)}<g class="m-shell">${oval(60, 85, 33, 43)}</g>${part('back', oval(60, 85, 26.5, 36.5))}${PLATES}`);
+}
 export const agoShade = shade;
