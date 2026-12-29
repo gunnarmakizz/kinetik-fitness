@@ -216,6 +216,7 @@
                 <button id="serving-more" type="button" class="btn btn-ghost" aria-label="Half a serving more">+</button>
               </span>
             </div>
+            <button id="food-about" type="button" class="link-btn" hidden>About this food</button>
             <div id="meal-details" class="meal-details" hidden>
             <label class="field-group"><span class="field-label">Calories</span><input id="meal-cal" type="number" inputmode="decimal" step="any" required min="0" max="15000" placeholder="0" class="input tabular" /></label>
             <label class="field-group"><span class="field-label">Protein (g)</span><input id="meal-p" type="number" inputmode="decimal" step="any" required min="0" max="1000" placeholder="0" class="input tabular" /></label>
@@ -701,6 +702,32 @@
       </div>
       <div class="sheet-foot"><button id="supp-save" type="submit" class="btn btn-primary full"></button></div>
     </form>
+  </dialog>
+
+  <!-- About this food -->
+  <dialog id="food-dialog" class="sheet" closedby="any" aria-labelledby="food-title">
+    <div class="dialog-head">
+      <h1 id="food-title"></h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="guide-stage supp-stage">
+        <div id="food-art"></div>
+        <p><strong id="food-lead"></strong> <span id="food-rest"></span></p>
+      </div>
+      <ul id="food-steps" class="food-facts"></ul>
+      <div id="food-compare" class="food-box">
+        <h2>Same amount, side by side</h2>
+        <table>
+          <thead><tr><th id="food-amount" scope="col"></th><th scope="col">Calories</th><th scope="col">Protein</th></tr></thead>
+          <tbody id="food-rows"></tbody>
+        </table>
+      </div>
+      <div id="food-limits" class="food-box"></div>
+      <p id="food-watch-row" class="guide-watch"><strong>Watch out:</strong> <span id="food-watch"></span></p>
+      <p class="muted">Facts, not medical advice. A day’s worth is the FDA’s number for most adults. Yours may differ.</p>
+      <details id="food-more"><summary>Where these facts come from</summary><div id="food-sources" class="source-list"></div></details>
+    </div>
   </dialog>
 
   <!-- Show me: how to do one exercise -->

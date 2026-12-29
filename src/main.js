@@ -26,6 +26,7 @@ import { UNSENT_KEY, saveDoc, removeDoc, sendUnsent, watchForCrash } from './sto
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
+import { foodFacts } from './food-facts.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
 import { SKIPS, STARTER_FOODS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
 import { OWN_SUPPLEMENT, factsFor, findSupplements, COMMON, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
@@ -2446,8 +2447,39 @@ function renderFoodMatches(list) {
     </button>`).join('');
 }
 
+// A food you logged before keeps its serving in its name, like "Salmon (2 × 4 oz cooked)"
+function listedFood(food) {
+  if (!food?.mine) return food;
+  const [, name, serving] = food.name.match(/^(.+) \((?:[\d.]+ × )?(.+)\)$/) || [];
+  return FOODS.find((f) => f.name === name && f.serving === serving) || null;
+}
+document.getElementById('food-about').addEventListener('click', () => {
+  const food = listedFood(pickedFood);
+  const facts = foodFacts(food);
+  if (!facts) return;
+  const field = (name) => document.getElementById(`food-${name}`);
+  field('title').textContent = food.name;
+  field('art').innerHTML = sproutSvg();
+  field('lead').textContent = facts.lead;
+  field('rest').textContent = facts.rest;
+  field('steps').innerHTML = facts.steps.map(([title, text]) => `<li>${title ? `<strong>${title}</strong>` : ''}${text}</li>`).join('');
+  field('compare').hidden = !facts.compare.length;
+  field('amount').textContent = food.serving;
+  field('rows').innerHTML = facts.compare.map((r) => `<tr${r.mine ? ' class="mine"' : ''}><th scope="row">${r.label}${r.mine ? ' (yours)' : ''}</th><td>${r.calories}</td><td>${r.protein}g</td></tr>`).join('');
+  field('limits').hidden = !facts.limits.length;
+  field('limits').innerHTML = facts.limits.map((text) => `<p>${text}</p>`).join('');
+  field('watch-row').hidden = !facts.watch;
+  field('watch').textContent = facts.watch;
+  field('sources').innerHTML = facts.sources.map(([name, url]) => `<a class="supp-source" href="${url}" target="_blank" rel="noopener noreferrer">Source: ${name}</a>`).join('');
+  field('more').open = false;
+  const dialog = document.getElementById('food-dialog');
+  dialog.showModal();
+  dialog.querySelector('.dialog-body').scrollTop = 0;
+});
+
 function renderServing() {
   document.getElementById('serving-row').hidden = !pickedFood;
+  document.getElementById('food-about').hidden = !foodFacts(listedFood(pickedFood));
   if (!pickedFood) return;
   document.getElementById('serving-size').textContent = pickedFood.serving;
   document.getElementById('serving-count').textContent = pickedFood.count;

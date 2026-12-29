@@ -80,3 +80,25 @@ test('an open app restarts into the new version, but not during a workout', asyn
   await works(page);
   site.server.close();
 });
+
+test('a busy server never shows a blank page', async ({ page }) => {
+  const site = await serve(DIST);
+  await page.goto(site.url);
+  await ready(page);
+  const [normal] = site.server.listeners('request');
+  site.server.removeAllListeners('request');
+  site.server.on('request', (_req, res) => { res.writeHead(429, { 'content-type': 'text/plain' }).end('Rate exceeded.'); });
+  await page.reload();
+  await works(page);
+  // Halfway through a release, the new page can arrive a moment before its files do
+  let refused = 0;
+  site.folder = nextRelease();
+  site.server.removeAllListeners('request');
+  site.server.on('request', (req, res) => {
+    if (req.url.includes('index-nextnext.js') && refused < 2) { refused++; res.writeHead(404).end(); } else normal(req, res);
+  });
+  await page.reload();
+  await works(page);
+  expect(refused).toBe(2);
+  site.server.close();
+});

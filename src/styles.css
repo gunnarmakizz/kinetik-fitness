@@ -343,6 +343,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .serving-stepper output { min-width: 32px; text-align: center; font-size: 16px; font-weight: 700; }
 .meal-form .food-matches,
 .meal-form .serving-row,
+.meal-form #food-about,
 .meal-form .meal-name,
 .meal-form .meal-submit-btn { grid-column: 1 / -1; }
 @media (min-width: 560px) {
@@ -803,6 +804,19 @@ dialog[open] { display: flex; flex-direction: column; }
 .stretch-open { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: none; background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
 .stretch-open strong, .stretch-open .muted { display: block; font-size: 15px; }
 .stretch-open .muted { font-size: 14px; }
+/* About this food */
+#food-about { justify-self: start; min-height: 44px; padding-inline: 0; }
+#food-more summary { padding: 11px 0; min-height: 44px; color: var(--link); font-size: 15px; font-weight: 600; cursor: pointer; }
+.food-facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: 16px; line-height: 1.45; }
+.food-facts strong { display: block; }
+.food-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-size: 15px; }
+.food-box h2 { margin: 0 0 6px; font-size: 15px; }
+.food-box table { width: 100%; border-collapse: collapse; }
+.food-box th, .food-box td { padding: 5px 0; font-weight: 400; text-align: left; font-variant-numeric: tabular-nums; }
+.food-box thead th { color: var(--muted-foreground); font-size: 14px; }
+.food-box th + th, .food-box td { padding-left: 14px; text-align: right; }
+.food-box .mine > * { font-weight: 700; }
+.food-box p + p { margin-top: 4px; }
 /* Supplements */
 #supp-form { display: contents; }
 .supp-stage { display: flex; align-items: center; gap: 14px; padding: 14px; font-size: 16px; line-height: 1.45; }
@@ -818,7 +832,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .g-p-smile { stroke: #16201b; stroke-width: 3; }
 .supp-group { margin: 14px 0 2px; font-size: 14px; font-weight: 600; color: var(--muted-foreground); }
 .supp-group:first-child { margin-top: 4px; }
-#supp-sources { display: grid; justify-items: start; }
+#supp-sources, .source-list { display: grid; justify-items: start; }
 .supp-source { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 14px; font-weight: 600; }
 .stretch-text { display: grid; justify-items: center; gap: 10px; text-align: center; line-height: 1.35; }
 .stretch-text h2 { font-size: 21px; }

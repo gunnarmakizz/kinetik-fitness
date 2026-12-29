@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetik-shell-v39';
+const CACHE_NAME = 'kinetik-shell-v40';
 // The build fills this in with its JS and CSS files (see vite.config.js)
 const BUILD_FILES = [];
 const APP_SHELL = [
@@ -30,20 +30,25 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Pages come from the network, or from the phone when the network fails or stalls
+// Pages come from the network, or from the phone when the network fails, stalls or is too busy
 async function openPage(request) {
   const saved = await caches.match(request, { ignoreSearch: true }) || await caches.match('/');
   const live = fetch(request);
   if (!saved) return live;
   const slow = new Promise((resolve) => setTimeout(resolve, SLOW_MS, saved));
-  return Promise.race([live.then((res) => (res.status >= 500 ? saved : res)), slow]).catch(() => saved);
+  return Promise.race([live.then((res) => (res.status >= 400 ? saved : res)), slow]).catch(() => saved);
 }
 
 // Built files have a unique name per version, so a saved one is always right
 async function openAsset(request) {
   const saved = await caches.match(request);
   if (saved) return saved;
-  const res = await fetch(request);
+  // While a new version goes out, its page can arrive a moment before its files do
+  let res = await fetch(request);
+  for (let tries = 0; !res.ok && tries < 4; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    res = await fetch(request);
+  }
   if (res.ok && !(res.headers.get('content-type') || '').includes('text/html')) {
     const copy = res.clone();
     caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
