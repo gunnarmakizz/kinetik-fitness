@@ -499,20 +499,33 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .guide-steps li { display: flex; gap: 12px; align-items: center; counter-increment: step; }
 .guide-steps li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary); color: var(--secondary-foreground); font-weight: 700; font-size: 14px; }
 .guide-watch { padding: 10px 12px; border-radius: 10px; background: var(--secondary); color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }
-#guide-art { --body: var(--primary); --near: color-mix(in srgb, var(--primary) 78%, var(--background)); --far: color-mix(in srgb, var(--primary) 55%, var(--background)); --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
+#guide-art { --suit: #1f4d38; --suit-far: #3d7357; --skin: #a3c5a7; --skin-far: #82a888; --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #guide-art { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; } }
+:root[data-theme="dark"] #guide-art { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; }
 #guide-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 #guide-art .g-view { fill: var(--muted-foreground); font-size: 11px; font-weight: 600; text-anchor: middle; }
 #guide-art .g-floor { stroke: var(--border); stroke-width: 2; }
-#guide-art .g-leg { stroke: var(--body); stroke-width: 12; }
-#guide-art .g-far-leg { stroke: var(--far); stroke-width: 12; }
-#guide-art .g-arm { stroke: var(--near); stroke-width: 9; }
-#guide-art .g-far-arm { stroke: var(--far); stroke-width: 9; }
-#guide-art .g-back { stroke: var(--body); stroke-width: 22; }
-#guide-art .g-body { fill: var(--body); stroke: var(--body); stroke-width: 9; }
-#guide-art .g-fist { stroke: var(--near); stroke-width: 8; }
-#guide-art .g-head circle { fill: var(--background); }
-#guide-art .g-head .g-skull { fill: var(--body); }
-#guide-art .g-head path { stroke: var(--background); stroke-width: 1.8; }
+#guide-art .g-leg { stroke: var(--skin); stroke-width: 10.5; }
+#guide-art .g-far-leg { stroke: var(--skin-far); stroke-width: 10.5; }
+#guide-art .g-shorts { stroke: var(--suit); stroke-width: 13.5; }
+#guide-art .g-far-shorts { stroke: var(--suit-far); stroke-width: 13.5; }
+#guide-art .g-shoe { stroke: var(--suit); stroke-width: 12; }
+#guide-art .g-far-shoe { stroke: var(--suit-far); stroke-width: 12; }
+#guide-art .g-arm { stroke: var(--skin); stroke-width: 8.5; }
+#guide-art .g-far-arm { stroke: var(--skin-far); stroke-width: 8.5; }
+#guide-art .g-glove { fill: var(--suit); }
+#guide-art .g-far-glove { fill: var(--suit-far); }
+#guide-art .g-fist { stroke: var(--suit); stroke-width: 9; }
+#guide-art .g-back { stroke: var(--skin); stroke-width: 23; }
+#guide-art .g-body { fill: var(--skin); stroke: var(--skin); stroke-width: 10; }
+#guide-art .g-waist { stroke: var(--suit); stroke-width: 11; }
+#guide-art .g-side-waist { stroke: var(--suit); stroke-width: 23; }
+#guide-art .g-grip { stroke: var(--suit); stroke-width: 6; }
+#guide-art .g-skull { fill: var(--suit); stroke: var(--suit); stroke-width: 3; }
+#guide-art .g-face { stroke: #fff; stroke-width: 2; }
+#guide-art .g-eye { fill: #fff; }
+#guide-art .g-cheek { fill: #e58f7b; opacity: 0.75; }
+#guide-art .g-sweat { fill: #7fb6d6; }
 #guide-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
 #guide-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
 #guide-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }

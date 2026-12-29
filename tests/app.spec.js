@@ -593,6 +593,8 @@ test('a workout finished without signal does not bring back an old week', async 
   await planWeek(page, 'Build muscle', '3', 'Gym');
   await expect.poll(async () => (await weekOf(uid))?.goal).toBe('muscle');
   const old = await phoneWeek(page);
+  // The phone has heard that its week is saved, so it has nothing left to send
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('weekPending')))).toEqual([]);
   // Meanwhile another phone started a new week, and this one was closed with progress not sent yet
   const newer = { id: old.id + 5, goal: 'lose', done: [0, 1] };
   await page.goto('about:blank');
@@ -1044,9 +1046,18 @@ test('every built-in exercise has a guide that stays in the picture', async ({ p
     document.getElementById('guide-dialog').show();
     return list.filter(([, svg]) => {
       host.innerHTML = svg;
-      const box = host.querySelector('g').getBBox();
-      const [left, top, width] = host.querySelector('svg').getAttribute('viewBox').split(' ').map(Number);
-      return /NaN|undefined/.test(svg) || box.x < left || box.y < top - 2 || box.x + box.width > left + width || box.y + box.height > 181;
+      const svgBox = host.querySelector('svg').getBoundingClientRect();
+      const [left, top, width, height] = host.querySelector('svg').getAttribute('viewBox').split(' ').map(Number);
+      const scale = height / svgBox.height;
+      // The whole head stays in the picture, and nothing else goes through the floor
+      const head = host.querySelector('.g-head').getBoundingClientRect();
+      if (head.left < svgBox.left || head.right > svgBox.right || head.top < svgBox.top || head.bottom > svgBox.bottom) return true;
+      return /NaN|undefined/.test(svg) || [...host.querySelectorAll('svg > g > :not(.g-head)')].some((part) => {
+        const box = part.getBoundingClientRect();
+        const x = left + (box.left - svgBox.left) * scale;
+        const y = top + (box.top - svgBox.top) * scale;
+        return x < left || x + box.width * scale > left + width || y < top - 2 || y + box.height * scale > 185.5;
+      });
     }).map(([name]) => name);
   }, frames);
   expect(outside).toEqual([]);
