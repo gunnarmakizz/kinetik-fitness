@@ -54,13 +54,17 @@
       <button type="button" role="tab" id="tab-workout" aria-selected="false" aria-controls="panel-workout" data-tab="workout" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg><span>Workout<span id="live-dot" class="live-dot" hidden aria-hidden="true"></span></span></button>
       <button type="button" role="tab" id="tab-plans" aria-selected="false" aria-controls="panel-plans" data-tab="plans" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Plans</button>
       <button type="button" role="tab" id="tab-food" aria-selected="false" aria-controls="panel-food" data-tab="food" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 3v18M17 3c-2 1.5-3 4-3 7 0 1.5 1 2.5 3 2.5V21z"/></svg>Food</button>
-      <button type="button" role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" data-tab="progress" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-9M10 20V4M16 20v-7M21 20H2"/></svg>Progress</button>
+      <button type="button" role="tab" id="tab-recovery" aria-selected="false" aria-controls="panel-recovery" data-tab="recovery" class="tab-btn"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>Recovery</button>
       <button type="button" role="tab" id="tab-plusultra" aria-selected="false" aria-controls="panel-plusultra" data-tab="plusultra" class="tab-btn tab-plus-ultra" aria-label="Plus Ultra" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg></button>
     </nav>
 
     <main>
       <!-- TODAY -->
       <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" class="panel animate-in">
+        <button id="week-card-today" type="button" data-goto-tab="progress" class="card compact-card week-row">
+          <span><span class="muted">This week</span> <strong id="week-count-text" class="tabular">0 of 4</strong> <span class="muted">workouts</span></span>
+          <b>My progress ›</b>
+        </button>
         <!-- Strong streak, shown once Plus Ultra is earned -->
         <div id="streak-card" class="card compact-card stack-sm streak-card" hidden>
           <div class="row-between">
@@ -114,12 +118,6 @@
           <button id="enter-ultra-btn" type="button" data-goto-tab="plusultra" class="btn btn-gold full" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg> Enter Plus Ultra</button>
         </div>
 
-        <button id="week-card-today" type="button" data-goto-tab="progress" class="card compact-card stat-card">
-          <span class="eyebrow">This week</span>
-          <strong id="week-count-text" class="tabular">0 of 4</strong>
-          <span class="muted">workouts</span>
-          <span id="sunny" aria-hidden="true"></span>
-        </button>
         <button type="button" data-goto-tab="food" class="card compact-card stat-card">
           <span class="eyebrow">Food today</span>
           <strong id="today-cal-text" class="tabular">0</strong>
@@ -263,8 +261,36 @@
         </div>
       </section>
 
-      <!-- PROGRESS -->
-      <section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" hidden class="panel animate-in">
+      <!-- RECOVERY -->
+      <section id="panel-recovery" role="tabpanel" aria-labelledby="tab-recovery" hidden class="panel animate-in">
+        <div class="recovery-head">
+          <span id="sunny" class="sunny-art" aria-hidden="true"></span>
+          <div>
+            <h2 id="recovery-title"></h2>
+            <p id="recovery-note" class="muted"></p>
+          </div>
+        </div>
+        <div class="card map-card">
+          <div id="body-map" aria-hidden="true"></div>
+          <div id="part-list" role="group" aria-label="When you last trained. Pick one to see its stretches"></div>
+        </div>
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3 id="stretch-heading"></h3>
+            <button id="stretch-all" type="button" class="link-btn" hidden>Show all</button>
+          </div>
+          <p id="stretch-count" class="muted"></p>
+          <div id="stretch-list"></div>
+          <button id="stretch-start" type="button" class="btn btn-primary full"></button>
+        </div>
+      </section>
+
+      <!-- PROGRESS: opens from Today -->
+      <section id="panel-progress" aria-labelledby="progress-title" hidden class="panel animate-in">
+        <div class="page-head">
+          <button id="progress-back" type="button" data-goto-tab="today" class="btn btn-ghost">‹ Today</button>
+          <h2 id="progress-title" tabindex="-1">Progress</h2>
+        </div>
         <div class="grid kpi-row">
           <div class="card kpi"><span class="muted">Workouts</span><strong id="stat-total-workouts" class="tabular">0</strong></div>
           <div class="card kpi"><span class="muted">Volume (30d)</span><strong id="stat-total-volume" class="tabular">0</strong></div>
@@ -590,6 +616,26 @@
   </dialog>
 
   <!-- Show me: how to do one exercise -->
+  <dialog id="stretch-dialog" class="sheet" closedby="any" aria-labelledby="stretch-title">
+    <div class="dialog-head">
+      <h1 id="stretch-title"></h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="guide-stage">
+        <div id="stretch-art" class="figure-art"></div>
+        <button id="stretch-pause" type="button" class="btn btn-ghost btn-xs figure-pause">Pause</button>
+      </div>
+      <div class="stretch-text stack-sm" aria-live="polite">
+        <h2 id="stretch-name"></h2>
+        <p id="stretch-how"></p>
+        <p><strong>Take 5 slow breaths</strong></p>
+        <p class="muted">Go only as far as feels good. Stop if anything hurts.</p>
+      </div>
+    </div>
+    <div class="sheet-foot"><button id="stretch-done" type="button" class="btn btn-primary full"></button></div>
+  </dialog>
+
   <dialog id="guide-dialog" class="sheet" closedby="any" aria-labelledby="guide-title">
     <div class="dialog-head">
       <h1 id="guide-title"></h1>
@@ -597,8 +643,8 @@
     </div>
     <div class="dialog-body stack">
       <div class="guide-stage">
-        <div id="guide-art"></div>
-        <button id="guide-pause" type="button" class="btn btn-ghost btn-xs">Pause</button>
+        <div id="guide-art" class="figure-art"></div>
+        <button id="guide-pause" type="button" class="btn btn-ghost btn-xs figure-pause">Pause</button>
       </div>
       <ol id="guide-steps" class="guide-steps"></ol>
       <p class="guide-watch"><strong>Watch out:</strong> <span id="guide-watch"></span></p>

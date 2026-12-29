@@ -65,6 +65,7 @@ export const test = base.extend({
       signIn: async (name) => { const uid = await page.evaluate((n) => window.__signIn(n), name); await expect(page.locator('#auth-btn')).toHaveText('Sign out'); return uid; },
       signOut: async () => { await page.evaluate(() => window.__signOut()); await expect(page.locator('#auth-btn')).toHaveText('Sign in'); },
       tab: (id) => page.click(`#tab-${id}`),
+      progress: async () => { await page.click('#tab-today'); await page.click('#week-card-today'); },
       unit: async (u) => { await page.click('#settings-btn'); await page.click(`[data-unit=${u}]`); await page.click('#settings-dialog .icon-close'); },
       // Start or extend a workout by searching
       add: async (text) => {

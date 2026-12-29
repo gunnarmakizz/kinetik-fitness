@@ -1,7 +1,7 @@
-// Sunny keeps track of the week, and Blaze belongs to Plus Ultra. Bell and Ace live in guide.js.
+// Sunny looks after Recovery, and Blaze belongs to Plus Ultra. Bell and Ace live in guide.js.
 import { skeleton, at, xy, line, disc, move } from './guide.js';
 
-// Sunny has one ray for each workout in the weekly goal. A ray lights up when a workout is done.
+// Sunny has one ray for each stretch of the day. A ray lights up when a stretch is done.
 export function sunnySvg(done, goal) {
   const gap = goal > 1 ? Math.min(38, 190 / (goal - 1)) : 0;
   const rays = Array.from({ length: goal }, (_, i) => {

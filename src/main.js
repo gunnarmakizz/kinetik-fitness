@@ -28,6 +28,7 @@ import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { sunnySvg, blazeSvg, drawBlaze } from './crew.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
+import { PARTS, STRETCHES, partOf, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
 normalizeLocalhostRedirect();
 
@@ -162,6 +163,7 @@ const ACCOUNT_KEY = 'kinetik.account.v1';
 const SESSION_KEY = 'kinetik.activeSession.v1';
 const CHECKINS_KEY = 'kinetik.checkIns.v1';
 const PU_DONE_KEY = 'kinetik.puDone.v1';
+const STRETCHED_KEY = 'kinetik.stretched.v1';
 const GOALS_KEY = 'kinetik.weeklyGoals.v1';
 const SETTINGS_KEY = 'kinetik.settings.v1';
 const WEEK_KEY = 'kinetik.week.v1';
@@ -331,6 +333,12 @@ function loadPuDone(account) {
     .filter(([day, ids]) => DAY_KEY_RE.test(day) && Array.isArray(ids))
     .map(([day, ids]) => [day, ids.filter((id) => typeof id === 'string')]));
 }
+// The stretches checked off today
+function loadStretched(account) {
+  const { day, ids } = readPhoneObject(STRETCHED_KEY, account);
+  return day === dayKey() && Array.isArray(ids) ? ids.filter((id) => Object.hasOwn(STRETCHES, id)) : [];
+}
+const saveStretched = (ids) => writePhone(keyFor(STRETCHED_KEY), ids.length ? JSON.stringify({ day: dayKey(), ids }) : null);
 const savePuDone = (map) => writePhone(keyFor(PU_DONE_KEY), JSON.stringify(map));
 
 // Remember which finishers were done today, after their workout is saved
@@ -542,6 +550,7 @@ function useAccount(user) {
     session: wasGuest ? state.activeSession : loadActiveSession(''),
     checkIns: loadCheckIns(''),
     puDone: loadPuDone(''),
+    stretched: loadStretched(''),
     goals: loadGoals(''),
     week: loadWeek(''),
     settings: loadSettings('')
@@ -557,13 +566,14 @@ function useAccount(user) {
     else if (own && !own.docId) session.exercises.push(...own.exercises);
     saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
     savePuDone({ ...guest.puDone, ...loadPuDone() });
+    saveStretched([...new Set([...loadStretched(), ...guest.stretched])]);
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
     // Not marked as a change: a week already saved to the account comes first
     if (guest.week?.id || !loadWeek()) {
       keepWeek(guest.week);
       writePhone(keyFor(WEEK_PENDING_KEY), null);
     }
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
 
@@ -625,11 +635,8 @@ function startSync(user) {
   const mine = (col, ...more) => query(collection(db, col), where('ownerId', '==', user.uid), ...more);
 
   let ordered = true;
-  let workoutsLoaded = false;
   listenTo('workouts', () => (ordered ? mine('workouts', orderBy('date', 'desc')) : mine('workouts')), (docs) => {
     state.workouts = docs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    if (!workoutsLoaded) sunnySeen = null;
-    workoutsLoaded = true;
     renderAll();
   }, (snap) => clearSyncedDraft(snap.docs), (err) => {
     if (String(err?.message || '').includes('index')) ordered = false;
@@ -789,17 +796,21 @@ async function flushSettings() {
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 function switchTab(tabId) {
   if (document.getElementById('panel-' + tabId)?.hidden) window.scrollTo(0, 0);
+  // Progress has no button in the bar: it is part of Today
+  const inBar = tabId === 'progress' ? 'today' : tabId;
   tabs.forEach((t) => {
-    const active = t.dataset.tab === tabId;
+    const active = t.dataset.tab === inBar;
     t.setAttribute('aria-selected', String(active));
     const panel = document.getElementById('panel-' + t.dataset.tab);
-    if (panel) panel.hidden = !active;
+    if (panel) panel.hidden = t.dataset.tab !== tabId;
   });
+  document.getElementById('panel-progress').hidden = tabId !== 'progress';
   if (tabId === 'today') renderToday();
   if (tabId === 'workout') renderWorkout();
   if (tabId === 'plans') renderPlans();
   if (tabId === 'food') renderFood();
   if (tabId === 'progress') renderProgress();
+  if (tabId === 'recovery') { recoveryPart = null; renderRecovery(); }
   if (tabId === 'plusultra') renderPlusUltra();
 }
 tabs.forEach((tab) => {
@@ -817,7 +828,11 @@ tabs.forEach((tab) => {
   });
 });
 document.querySelectorAll('[data-goto-tab]').forEach((b) => {
-  b.addEventListener('click', () => switchTab(b.dataset.gotoTab));
+  b.addEventListener('click', () => {
+    switchTab(b.dataset.gotoTab);
+    if (b.id === 'week-card-today') document.getElementById('progress-title').focus();
+    if (b.id === 'progress-back') document.getElementById('week-card-today').focus();
+  });
 });
 
 // Weight units
@@ -1183,7 +1198,6 @@ function renderToday() {
   const weekStart = addDays(dayKey(now), -6);
   const doneCount = state.workouts.filter((h) => dayKey(h.date) >= weekStart && dayKey(h.date) <= dayKey(now)).length;
   document.getElementById('week-count-text').textContent = `${doneCount} of ${state.weeklyGoal}`;
-  renderSunny(doneCount);
 
   // Fuel snapshot
   const meals = state.nutritionLogs.filter((m) => m.day === dayKey());
@@ -1217,22 +1231,6 @@ function updateCheckInUI(checkIns = loadCheckIns()) {
   document.getElementById('tab-plusultra').hidden = !streak.open;
   document.getElementById('enter-ultra-btn').hidden = !streak.open;
   if (streak.alive) renderStreakCard(streak);
-}
-
-// Sunny hops when a workout has been added since Today was last on screen
-let sunnySeen = null;
-function renderSunny(done) {
-  const el = document.getElementById('sunny');
-  const drawn = `${done}/${state.weeklyGoal}`;
-  const changed = el.dataset.drawn !== drawn;
-  if (changed) {
-    el.dataset.drawn = drawn;
-    el.innerHTML = sunnySvg(done, state.weeklyGoal);
-  }
-  sunnySeen ??= done;
-  if (document.getElementById('panel-today').hidden) return;
-  if (changed || sunnySeen !== done) el.classList.toggle('hop', done > sunnySeen && done <= state.weeklyGoal);
-  sunnySeen = done;
 }
 
 function renderStreakCard(streak) {
@@ -2478,34 +2476,164 @@ function renderProgress() {
   }).join('') : `<div><span class="muted">No workouts logged yet.</span></div>`;
 }
 
-// A past workout opens with every set, ready to do again
+// ============== RECOVERY ==============
+let recoveryPart = null;
+let sunnyDrawn = null;
+// Days since each body part was trained, from saved workouts
+function trainedAgo() {
+  const today = Date.parse(dayKey());
+  const ago = {};
+  for (const h of state.workouts) {
+    if (h.type !== 'strength') continue;
+    const days = Math.max(0, Math.round((today - Date.parse(dayKey(h.date))) / 86400000));
+    for (const { id } of h.exercises || []) {
+      const name = EX_MAP[id]?.name || String(id);
+      const part = partOf(EX_MAP[guideFor({ id, name })]?.muscle);
+      if (part && Number.isFinite(days)) ago[part] = Math.min(ago[part] ?? Infinity, days);
+    }
+  }
+  return ago;
+}
+const agoText = (days) => (days === undefined ? 'Not yet' : days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days > 30 ? 'Over a month' : `${days} days ago`);
+function recoveryList(ago = trainedAgo()) {
+  if (recoveryPart) return stretchesFor(recoveryPart);
+  const last = Math.min(...Object.values(ago));
+  return pickStretches(last <= 4 ? PARTS.filter((p) => ago[p.id] === last).map((p) => p.id) : []);
+}
+function renderRecovery() {
+  const ago = trainedAgo();
+  const list = recoveryList(ago);
+  const stretched = loadStretched();
+  const done = list.filter((id) => stretched.includes(id)).length;
+  const all = done === list.length;
+  const next = upNext()?.name;
+
+  document.getElementById('recovery-title').textContent = all ? 'All stretched out'
+    : state.workouts.some((h) => dayKey(h.date) === dayKey()) ? 'Nice work today' : 'Take it easy';
+  document.getElementById('recovery-note').textContent = Object.keys(ago).length ? (next ? `Next up: ${next}` : '') : 'Log a workout and your map fills in.';
+  // He hops when one more is done while the page is open
+  const key = list.join();
+  const sunny = document.getElementById('sunny');
+  sunny.innerHTML = sunnySvg(done, list.length);
+  sunny.classList.toggle('hop', sunnyDrawn?.key === key && done > sunnyDrawn.done);
+  sunnyDrawn = { key, done };
+
+  document.getElementById('body-map').innerHTML = bodyMap(ago, recoveryPart);
+  document.getElementById('part-list').innerHTML = PARTS.map(({ id, name }) => `<button type="button" data-part="${id}" aria-pressed="${id === recoveryPart}" class="part-row"><i class="swatch" data-ago="${agoShade(ago[id])}"></i><span><strong>${name}</strong><span class="muted">${agoText(ago[id])}</span></span></button>`).join('');
+  document.getElementById('stretch-heading').textContent = PARTS.find((p) => p.id === recoveryPart)?.title || 'Easy stretches';
+  document.getElementById('stretch-all').hidden = !recoveryPart;
+  document.getElementById('stretch-count').textContent = `${done} of ${list.length} done · 5 slow breaths each`;
+  document.getElementById('stretch-list').innerHTML = list.map((id) => {
+    const { name, feel } = STRETCHES[id];
+    const on = stretched.includes(id);
+    return `<div class="stretch-row"><button type="button" data-stretch="${id}" class="stretch-open"><strong>${name}</strong><span class="muted">${feel}</span></button><button type="button" data-stretched="${id}" aria-pressed="${on}" aria-label="${name} done" class="check-btn">✓</button></div>`;
+  }).join('');
+  document.getElementById('stretch-start').textContent = all ? 'Stretch again' : done ? 'Keep going with Sunny' : 'Stretch with Sunny';
+}
+function markStretch(id, on) {
+  const others = loadStretched().filter((x) => x !== id);
+  saveStretched(on ? [...others, id] : others);
+  renderRecovery();
+}
+document.getElementById('panel-recovery').addEventListener('click', (e) => {
+  const part = e.target.closest('[data-part]')?.dataset.part || e.target.closest('[data-body]')?.dataset.body;
+  const check = e.target.closest('[data-stretched]')?.dataset.stretched;
+  const open = e.target.closest('[data-stretch]')?.dataset.stretch;
+  if (part) {
+    recoveryPart = part === recoveryPart ? null : part;
+    renderRecovery();
+    document.querySelector(`[data-part="${part}"]`).focus({ preventScroll: true });
+  } else if (check) {
+    markStretch(check, !loadStretched().includes(check));
+    document.querySelector(`[data-stretched="${check}"]`).focus({ preventScroll: true });
+  } else if (open) openStretches(open);
+});
+document.getElementById('stretch-all').addEventListener('click', () => {
+  recoveryPart = null;
+  renderRecovery();
+  document.getElementById('stretch-heading').scrollIntoView({ block: 'nearest' });
+});
+
+// Sunny shows one stretch after another
+const stretchDlg = document.getElementById('stretch-dialog');
+const stretchArt = document.getElementById('stretch-art');
+const stretchPause = document.getElementById('stretch-pause');
+let stretchRun = { list: [], i: 0 };
+const nextStretch = () => {
+  const { list, i, again } = stretchRun;
+  const stretched = loadStretched();
+  const left = (n) => again || !stretched.includes(list[n]);
+  const later = list.findIndex((_, n) => n > i && left(n));
+  return later >= 0 || again ? later : list.findIndex((_, n) => n !== i && left(n));
+};
+function openStretches(id) {
+  const list = recoveryList();
+  const stretched = loadStretched();
+  const first = list.findIndex((x) => !stretched.includes(x));
+  stretchRun = { list, i: id ? list.indexOf(id) : Math.max(0, first), again: first < 0 };
+  stretchDlg.showModal();
+  showStretch();
+}
+function showStretch() {
+  const { list, i } = stretchRun;
+  const id = list[i];
+  const { name, how } = STRETCHES[id];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById('stretch-title').textContent = `Stretch ${i + 1} of ${list.length}`;
+  document.getElementById('stretch-name').textContent = name;
+  document.getElementById('stretch-how').textContent = how;
+  document.getElementById('stretch-done').textContent = nextStretch() < 0 ? 'Done' : 'Done, next stretch';
+  stretchArt.innerHTML = calm
+    ? ['Start', 'Stretch'].map((label, pos) => `<figure>${stretchSvg(id, pos, `${name}, ${label.toLowerCase()}`)}<figcaption>${label}</figcaption></figure>`).join('')
+    : stretchSvg(id, 0, `Sunny doing the ${name}`);
+  stretchPause.hidden = calm;
+  stretchDlg.querySelector('.dialog-body').scrollTop = 0;
+  stretchPlayer.start(calm ? null : (ms) => stretchFrame(id, ms));
+}
+document.getElementById('stretch-start').addEventListener('click', () => openStretches());
+document.getElementById('stretch-done').addEventListener('click', () => {
+  const next = nextStretch();
+  markStretch(stretchRun.list[stretchRun.i], true);
+  if (next < 0) { stretchDlg.close(); return; }
+  stretchRun.i = next;
+  showStretch();
+});
+
+// Moves the figure in `art` until it is paused or its window closes
+function figurePlayer(dialog, art, pause) {
+  let frame = 0, ms = 0, last = 0, draw = null;
+  const play = (on) => {
+    cancelAnimationFrame(frame);
+    pause.textContent = on ? 'Pause' : 'Play';
+    if (!on) return;
+    last = 0;
+    const step = (now) => {
+      // Never jump ahead after the phone was locked
+      ms += last ? Math.min(now - last, 100) : 0;
+      last = now;
+      art.querySelector('g').innerHTML = draw(ms);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  };
+  pause.addEventListener('click', () => play(pause.textContent === 'Play'));
+  dialog.addEventListener('close', () => { if (!dialog.open) play(false); });
+  return { start(how) { draw = how; ms = 0; play(Boolean(how)); } };
+}
+const stretchPlayer = figurePlayer(stretchDlg, stretchArt, stretchPause);
+
 // "Show me": the small figure acting out an exercise
 const guideDlg = document.getElementById('guide-dialog');
 const guideArt = document.getElementById('guide-art');
 const guidePause = document.getElementById('guide-pause');
-const guideRun = { id: null, frame: 0, ms: 0, last: 0 };
+const guidePlayer = figurePlayer(guideDlg, guideArt, guidePause);
 const guideButton = (id) => `<button type="button" data-guide="${id}" aria-label="Show me ${esc(EX_MAP[id].name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>`;
 // The built-in exercise with this id, or with the name someone typed themselves
 const guideFor = ({ id, name }) => (hasGuide(id) ? id : EXERCISES.find((ex) => ex.name.toLowerCase() === name.toLowerCase())?.id);
-function playGuide(on) {
-  cancelAnimationFrame(guideRun.frame);
-  guidePause.textContent = on ? 'Pause' : 'Play';
-  if (!on) return;
-  guideRun.last = 0;
-  const step = (now) => {
-    // Never jump ahead after the phone was locked
-    guideRun.ms += guideRun.last ? Math.min(now - guideRun.last, 100) : 0;
-    guideRun.last = now;
-    guideArt.querySelector('g').innerHTML = drawGuide(guideRun.id, guidePosition(guideRun.id, guideRun.ms));
-    guideRun.frame = requestAnimationFrame(step);
-  };
-  guideRun.frame = requestAnimationFrame(step);
-}
 function openGuide(id) {
   const { name } = EX_MAP[id];
   const { steps, watch, still } = guideText(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  Object.assign(guideRun, { id, ms: 0 });
   document.getElementById('guide-title').textContent = name;
   document.getElementById('guide-steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
   document.getElementById('guide-watch').textContent = watch;
@@ -2515,15 +2643,14 @@ function openGuide(id) {
   guidePause.hidden = calm || still;
   guideDlg.showModal();
   guideDlg.querySelector('.dialog-body').scrollTop = 0;
-  playGuide(!calm && !still);
+  guidePlayer.start(calm || still ? null : (ms) => drawGuide(id, guidePosition(id, ms)));
 }
 document.addEventListener('click', (e) => {
   const id = e.target.closest('[data-guide]')?.dataset.guide;
   if (id) openGuide(id);
 });
-guidePause.addEventListener('click', () => playGuide(guidePause.textContent === 'Play'));
-guideDlg.addEventListener('close', () => playGuide(false));
 
+// A past workout opens with every set, ready to do again
 const pastDlg = document.getElementById('workout-dialog');
 let pastWorkout = null;
 const repeatable = (h) => (h.type === 'strength' ? h.exercises || [] : []).filter((x) => x.id !== BONUS_REPS.id && x.sets?.length);
@@ -2650,7 +2777,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');
@@ -2871,6 +2998,7 @@ function renderAll() {
   renderPlans();
   renderFood();
   renderProgress();
+  renderRecovery();
   if (open) renderPlusUltra();
   // The boxes hold numbers in the old unit until they are redrawn
   const boxes = document.getElementById('active-exercises-container');

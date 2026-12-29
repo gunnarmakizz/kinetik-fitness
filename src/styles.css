@@ -491,62 +491,74 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 
 /* Show me */
 .guide-stage { position: relative; background: var(--background); border: 1px solid var(--border); border-radius: 14px; }
-#guide-art { display: flex; justify-content: center; padding: 10px; }
-#guide-art > svg { width: min(100%, 250px); height: auto; }
-#guide-art figure { flex: 1; min-width: 0; margin: 0; text-align: center; font-size: 13px; font-weight: 600; }
-#guide-pause { position: absolute; right: 8px; bottom: 8px; }
+.figure-art { display: flex; justify-content: center; padding: 10px; }
+.figure-art > svg { width: min(100%, 250px); height: auto; }
+.figure-art figure { flex: 1; min-width: 0; margin: 0; text-align: center; font-size: 13px; font-weight: 600; }
+.figure-pause { position: absolute; right: 8px; bottom: 8px; }
 .guide-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.4; }
 .guide-steps li { display: flex; gap: 12px; align-items: center; counter-increment: step; }
 .guide-steps li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary); color: var(--secondary-foreground); font-weight: 700; font-size: 14px; }
 .guide-watch { padding: 10px 12px; border-radius: 10px; background: var(--secondary); color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }
-#guide-art, #sunny { --suit: #1f4d38; --suit-far: #3d7357; --skin: #a3c5a7; --skin-far: #82a888; --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(#guide-art, #sunny) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; } }
-:root[data-theme="dark"] :is(#guide-art, #sunny) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; }
-#guide-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-#guide-art .g-view { fill: var(--muted-foreground); font-size: 11px; font-weight: 600; text-anchor: middle; }
-#guide-art .g-floor { stroke: var(--border); stroke-width: 2; }
-#guide-art .g-leg { stroke: var(--skin); stroke-width: 10.5; }
-#guide-art .g-far-leg { stroke: var(--skin-far); stroke-width: 10.5; }
-#guide-art .g-shorts { stroke: var(--suit); stroke-width: 13.5; }
-#guide-art .g-far-shorts { stroke: var(--suit-far); stroke-width: 13.5; }
-#guide-art .g-shoe { stroke: var(--suit); stroke-width: 12; }
-#guide-art .g-far-shoe { stroke: var(--suit-far); stroke-width: 12; }
-#guide-art .g-arm { stroke: var(--skin); stroke-width: 8.5; }
-#guide-art .g-far-arm { stroke: var(--skin-far); stroke-width: 8.5; }
-#guide-art .g-hand { fill: var(--suit); }
-#guide-art .g-far-hand { fill: var(--suit-far); }
-#guide-art .g-fist { stroke: var(--suit); stroke-width: 9; }
-#guide-art .g-back { stroke: var(--skin); stroke-width: 23; }
-#guide-art .g-body { fill: var(--skin); stroke: var(--skin); stroke-width: 10; }
-#guide-art .g-waist { stroke: var(--suit); stroke-width: 11; }
-#guide-art .g-side-waist { stroke: var(--suit); stroke-width: 23; }
-#guide-art .g-grip { stroke: var(--suit); stroke-width: 6; }
-#guide-art .g-skull { fill: var(--suit); stroke: var(--suit); stroke-width: 3; }
-#guide-art .g-face { stroke: #fff; stroke-width: 2; }
-#guide-art .g-eye, #guide-art .g-teeth { fill: #fff; }
+.figure-art, .sunny-art { --suit: #1f4d38; --suit-far: #3d7357; --skin: #a3c5a7; --skin-far: #82a888; --kit: color-mix(in srgb, var(--muted-foreground) 50%, var(--background)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.figure-art, .sunny-art) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; } }
+:root[data-theme="dark"] :is(.figure-art, .sunny-art) { --suit: #3f7f60; --suit-far: #2c5b45; --skin: #c3dcc5; --skin-far: #8fb394; }
+.figure-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.figure-art .g-view { fill: var(--muted-foreground); font-size: 11px; font-weight: 600; text-anchor: middle; }
+.figure-art .g-floor { stroke: var(--border); stroke-width: 2; }
+.figure-art .g-leg { stroke: var(--skin); stroke-width: 10.5; }
+.figure-art .g-far-leg { stroke: var(--skin-far); stroke-width: 10.5; }
+.figure-art .g-shorts { stroke: var(--suit); stroke-width: 13.5; }
+.figure-art .g-far-shorts { stroke: var(--suit-far); stroke-width: 13.5; }
+.figure-art .g-shoe { stroke: var(--suit); stroke-width: 12; }
+.figure-art .g-far-shoe { stroke: var(--suit-far); stroke-width: 12; }
+.figure-art .g-arm { stroke: var(--skin); stroke-width: 8.5; }
+.figure-art .g-far-arm { stroke: var(--skin-far); stroke-width: 8.5; }
+.figure-art .g-hand { fill: var(--suit); }
+.figure-art .g-far-hand { fill: var(--suit-far); }
+.figure-art .g-fist { stroke: var(--suit); stroke-width: 9; }
+.figure-art .g-back { stroke: var(--skin); stroke-width: 23; }
+.figure-art .g-body { fill: var(--skin); stroke: var(--skin); stroke-width: 10; }
+.figure-art .g-waist { stroke: var(--suit); stroke-width: 11; }
+.figure-art .g-side-waist { stroke: var(--suit); stroke-width: 23; }
+.figure-art .g-grip { stroke: var(--suit); stroke-width: 6; }
+.figure-art .g-skull { fill: var(--suit); stroke: var(--suit); stroke-width: 3; }
+.figure-art .g-face { stroke: #fff; stroke-width: 2; }
+.figure-art .g-eye, .figure-art .g-teeth { fill: #fff; }
 .g-cheek { fill: #e58f7b; opacity: 0.75; }
-#guide-art .g-sweat { fill: #7fb6d6; }
+.figure-art .g-sweat { fill: #7fb6d6; }
 /* Ace: a shirt, shorts, wristbands and a headband */
-#guide-art .ace .g-back { stroke: var(--suit); }
-#guide-art .ace .g-body { fill: var(--suit); stroke: var(--suit); }
-#guide-art .ace :is(.g-shorts, .g-far-shorts, .g-waist, .g-side-waist) { stroke: var(--suit-far); }
-#guide-art .ace .g-hand { fill: var(--skin); }
-#guide-art .ace .g-far-hand { fill: var(--skin-far); }
-#guide-art .g-wrist, #guide-art .g-far-wrist { stroke: var(--suit-far); stroke-width: 9.5; }
-#guide-art .g-hair { fill: var(--suit); }
-#guide-art .ace .g-skull { fill: var(--skin); stroke: var(--skin); stroke-width: 2; }
-#guide-art .g-band { fill: #fff; stroke: var(--suit); stroke-width: 1.3; }
-#guide-art .ace .g-face { stroke: #16201b; }
-#guide-art .ace .g-eye { fill: #16201b; }
-#guide-art .ace .g-teeth { stroke: #16201b; stroke-width: 1.5; }
-#guide-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
-#guide-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
-#guide-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }
-#guide-art .g-frame { stroke: var(--kit); stroke-width: 4; }
-#guide-art .g-pad { stroke: var(--kit); stroke-width: 8; }
-#guide-art .g-box { fill: var(--kit); }
-#guide-art .g-plate { fill: var(--mark-accent); stroke: var(--muted-foreground); stroke-width: 2; }
-#guide-art .g-hub, #guide-art .g-pad-end { fill: var(--muted-foreground); }
+.figure-art .ace .g-back { stroke: var(--suit); }
+.figure-art .ace .g-body { fill: var(--suit); stroke: var(--suit); }
+.figure-art .ace :is(.g-shorts, .g-far-shorts, .g-waist, .g-side-waist) { stroke: var(--suit-far); }
+.figure-art .ace .g-hand { fill: var(--skin); }
+.figure-art .ace .g-far-hand { fill: var(--skin-far); }
+.figure-art .g-wrist, .figure-art .g-far-wrist { stroke: var(--suit-far); stroke-width: 9.5; }
+.figure-art .g-hair { fill: var(--suit); }
+.figure-art .ace .g-skull { fill: var(--skin); stroke: var(--skin); stroke-width: 2; }
+.figure-art .g-band { fill: #fff; stroke: var(--suit); stroke-width: 1.3; }
+.figure-art .ace .g-face { stroke: #16201b; }
+.figure-art .ace .g-eye { fill: #16201b; }
+.figure-art .ace .g-teeth { stroke: #16201b; stroke-width: 1.5; }
+/* Sunny in a shirt */
+.figure-art .sunny :is(.g-back, .g-body, .g-waist, .g-side-waist) { stroke: var(--suit); }
+.figure-art .sunny .g-body { fill: var(--suit); }
+.figure-art .sunny :is(.g-shorts, .g-far-shorts) { stroke: none; }
+.figure-art .g-sleeve { stroke: var(--suit); stroke-width: 11; }
+.figure-art .g-far-sleeve { stroke: var(--suit-far); stroke-width: 11; }
+.figure-art .sunny .g-hand { fill: var(--skin); }
+.figure-art .sunny .g-far-hand { fill: var(--skin-far); }
+.figure-art .g-ray { stroke: var(--suit-far); stroke-width: 5; }
+.figure-art .sunny .g-skull { fill: var(--skin); stroke: var(--skin); stroke-width: 2; }
+.figure-art .sunny .g-face { stroke: #16201b; }
+.figure-art .sunny .g-eye { fill: #16201b; }
+.figure-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
+.figure-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
+.figure-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }
+.figure-art .g-frame { stroke: var(--kit); stroke-width: 4; }
+.figure-art .g-pad { stroke: var(--kit); stroke-width: 8; }
+.figure-art .g-box { fill: var(--kit); }
+.figure-art .g-plate { fill: var(--mark-accent); stroke: var(--muted-foreground); stroke-width: 2; }
+.figure-art .g-hub, .figure-art .g-pad-end { fill: var(--muted-foreground); }
 .history-row-btn strong + .muted { display: block; }
 .chevron { font-size: 20px; color: var(--muted-foreground); }
 
@@ -732,9 +744,9 @@ dialog[open] { display: flex; flex-direction: column; }
   border: 1px dashed var(--border-strong);
 }
 
-/* Sunny: one ray for each workout this week */
-#week-card-today { position: relative; padding-right: 116px; }
-#sunny { position: absolute; right: 16px; top: 50%; width: 84px; transform: translateY(-50%); }
+/* Sunny: one ray for each stretch today */
+.recovery-head { display: flex; align-items: center; gap: 14px; }
+#sunny { width: 64px; flex: none; }
 #sunny svg { display: block; width: 100%; overflow: visible; }
 .g-s-ray { fill: none; stroke: color-mix(in srgb, var(--muted-foreground) 30%, var(--card)); stroke-width: 7; stroke-linecap: round; }
 .g-s-ray.g-s-lit { stroke: var(--suit); }
@@ -745,6 +757,48 @@ dialog[open] { display: flex; flex-direction: column; }
 #sunny.hop .g-s-new { animation: rayIn 500ms ease-out 600ms both; }
 @keyframes sunnyHop { 0%, 100% { transform: none; } 15% { transform: scale(1.08, 0.9); } 45% { transform: translateY(-13px) scale(0.97, 1.04); } 75% { transform: scale(1.06, 0.93); } }
 @keyframes rayIn { from { stroke: transparent; stroke-width: 0; } 60% { stroke-width: 10; } }
+
+/* Recovery: the more recently a part was trained, the stronger its colour */
+#panel-recovery { --ago-1: #1f4d38; --ago-2: #4f8d6d; --ago-3: #93c0a0; --ago-4: #d0e2d2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #panel-recovery { --ago-1: #d2e8d4; --ago-2: #7fb393; --ago-3: #467a5e; --ago-4: #274437; } }
+:root[data-theme="dark"] #panel-recovery { --ago-1: #d2e8d4; --ago-2: #7fb393; --ago-3: #467a5e; --ago-4: #274437; }
+.map-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px; }
+#body-map { display: flex; gap: 10px; flex: 1 1 0; min-width: 0; max-width: 200px; }
+#body-map svg { flex: 1 1 0; min-width: 0; display: block; }
+#body-map [data-body] { cursor: pointer; }
+#body-map [data-ago], .swatch { fill: var(--ago); background: var(--ago); }
+#body-map [data-ago="none"], .swatch[data-ago="none"] { fill: var(--card); background: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 3 3; }
+[data-ago="1"] { --ago: var(--ago-1); }
+[data-ago="2"] { --ago: var(--ago-2); }
+[data-ago="3"] { --ago: var(--ago-3); }
+[data-ago="4"] { --ago: var(--ago-4); }
+#body-map .on { stroke: var(--foreground); stroke-width: 2.5; stroke-dasharray: none; }
+#body-map .m-rest { fill: var(--secondary); }
+.g-m-ink { fill: var(--foreground); }
+.g-m-smile { fill: none; stroke: var(--foreground); stroke-width: 2; stroke-linecap: round; }
+#part-list { display: grid; gap: 2px; flex: none; }
+.part-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 8px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.part-row strong, .part-row .muted { display: block; font-size: 14px; line-height: 1.25; }
+.part-row .muted { font-size: 12.5px; }
+.part-row[aria-pressed="true"] { background: var(--secondary); border-color: var(--primary); }
+.part-row[aria-pressed="true"] .muted { color: var(--secondary-foreground); }
+.swatch { flex: none; width: 13px; height: 13px; border-radius: 5px; }
+.swatch[data-ago="none"] { border: 1.5px dashed var(--border-strong); }
+/* Empty until it is checked */
+.stretch-row .check-btn[aria-pressed="false"] { color: transparent; }
+.stretch-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
+.stretch-open { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: none; background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.stretch-open strong, .stretch-open .muted { display: block; font-size: 15px; }
+.stretch-open .muted { font-size: 14px; }
+.stretch-text { text-align: center; line-height: 1.45; }
+.stretch-text h2 { font-size: 21px; }
+
+/* This week, and the way to Progress */
+.week-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding-block: 10px; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.week-row:hover { border-color: var(--primary); }
+.week-row b { color: var(--link); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.page-head { display: flex; align-items: center; gap: 12px; }
+.page-head h2:focus { outline: none; }
 
 /* Blaze is always on gold, so his colours stay the same in light and dark */
 .g-b-suit { fill: #241b08; stroke: #241b08; stroke-width: 10; stroke-linejoin: round; }

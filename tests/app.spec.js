@@ -158,7 +158,7 @@ test('settings show at once when reopened, even without signal', async ({ page, 
 test('the same exercise added twice counts in full', async ({ page, app }) => {
   const uid = await app.signIn(person('twice'));
   await lift(uid, [['bench', [100, 5]], ['bench', [200, 5]]]);
-  await app.tab('progress');
+  await app.progress();
   await expect(page.locator('#e1rm-chart-wrap')).toContainText('233');
   await app.add('barbell bench');
   await expect(app.box('w')).toHaveValue('200');
@@ -218,7 +218,7 @@ test('weekly count, own exercises in plans, and lifts without weight', async ({ 
   await put('routines', { ownerId: uid, name: 'Mine', equip: 'gym', items: [{ id: 'Sled push', sets: 3, reps: 8 }] });
   await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
   await expect(page.locator('#today-rec-list')).toContainText('Sled push');
-  await app.tab('progress');
+  await app.progress();
   await page.selectOption('#chart-exercise-select', 'Sled push');
   await expect(page.locator('#e1rm-chart-wrap')).toContainText('Most reps in one set');
   await expect(page.locator('#e1rm-chart-wrap')).toContainText('20');
@@ -595,6 +595,7 @@ test('a workout finished without signal does not bring back an old week', async 
   const old = await phoneWeek(page);
   // The phone has heard that its week is saved, so it has nothing left to send
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('weekPending')))).toEqual([]);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem(`kinetik.settings.v1:${localStorage.getItem('kinetik.account.v1')}`)).pending)).toEqual({});
   // Meanwhile another phone started a new week, and this one was closed with progress not sent yet
   const newer = { id: old.id + 5, goal: 'lose', done: [0, 1] };
   await page.goto('about:blank');
@@ -655,7 +656,7 @@ test('the spreadsheet uses the local day', async ({ browser, site }) => {
   await page.goto(site.url);
   const uid = await page.evaluate((n) => window.__signIn(n), person('csv'));
   await lift(uid, [['bench', [100, 5]]], new Date('2026-12-28T01:30:00Z'));
-  await page.click('#tab-progress');
+  await page.click('#week-card-today');
   await expect(page.locator('#stat-total-workouts')).toHaveText('1');
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-csv-btn')]);
   const { readFileSync } = await import('node:fs');
@@ -682,7 +683,7 @@ test('deleting an account with an old sign-in asks Google first', async ({ page,
       return new Response(JSON.stringify(body), { status: res.status, headers: { 'content-type': 'application/json' } });
     };
   });
-  await app.tab('progress');
+  await app.progress();
   await expect(page.locator('#stat-total-workouts')).toHaveText('1');
   const press = async () => { await page.click('#delete-account-btn'); await page.click('#delete-account-btn'); };
   // Stand in for the phone's Google account picker: first left open, then answered
@@ -707,7 +708,7 @@ test('deleting an account', async ({ page, app, context }) => {
   await app.unit('kg');
   await app.tab('today');
   await page.click('[data-feel=push]');
-  await app.tab('progress');
+  await app.progress();
   await expect(page.locator('#stat-total-workouts')).toHaveText('1');
   const press = async () => { await page.click('#delete-account-btn'); await page.click('#delete-account-btn'); };
 
@@ -814,7 +815,7 @@ test('a slow save never takes over the Undo of a removal', async ({ page, app, c
 test('open a past workout, do it again, remove it and undo', async ({ page, app }) => {
   const uid = await app.signIn(person('past'));
   await lift(uid, [['bench', [185, 8], [185, 7]], ['Sled push', [0, 20]]]);
-  await app.tab('progress');
+  await app.progress();
   await page.click('[data-past]');
   await expect(page.locator('#past-list')).toContainText('185 lb × 8, 7');
   await expect(page.locator('#past-list')).toContainText('20 reps');
@@ -822,12 +823,12 @@ test('open a past workout, do it again, remove it and undo', async ({ page, app 
   await expect(page.locator('#session-sets-count')).toHaveText('0/3');
   await expect(app.box('w')).toHaveValue('185');
   // Doing it again never replaces a workout without asking
-  await app.tab('progress');
+  await app.progress();
   await page.click('[data-past]');
   await page.click('#past-again');
   await expect(page.locator('#replace-dialog')).toBeVisible();
   await page.click('#replace-dialog [value=keep]');
-  await app.tab('progress');
+  await app.progress();
   const [before] = await saved('workouts', uid);
   await page.click('[data-past]');
   await page.click('#past-remove');
@@ -921,7 +922,7 @@ test('cardio logs with a time, without one, and can be undone', async ({ page, a
   expect((await all()).length).toBe(2);
   await page.keyboard.press('Escape');
 
-  await app.tab('progress');
+  await app.progress();
   await expect(page.locator('[data-past]').nth(0)).toContainText('1 hour 1 minute');
   await expect(page.locator('[data-past]').nth(1)).toContainText('· Cardio');
   await page.locator('[data-past]').first().click();
@@ -1023,7 +1024,7 @@ test('new exercises are found by everyday names, and a typed-in twin is listed o
   // Someone's own exercise with a built-in name keeps its history, so the built-in one steps aside
   const other = await app.signIn(person('twin2'));
   await lift(other, [['bird dog', [0, 15]]]);
-  await app.tab('progress');
+  await app.progress();
   await expect(page.locator('[data-past]')).toHaveCount(1);
   await app.add('bird dog');
   expect((await app.draft()).exercises[0].id).toBe('bird dog');
@@ -1069,25 +1070,6 @@ test('Bell coaches the gym lifts and Ace the ones without equipment', async () =
   for (const ex of EXERCISES) expect(coachOf(ex.id), ex.id).toBe(ex.equip === 'bw' ? 'ace' : 'bell');
   expect(guideSvg('pushup', 0, '')).toContain('g-band');
   expect(guideSvg('bench', 0, '')).toContain('g-grip');
-});
-
-test('Sunny gets a ray for each workout and hops after a new one', async ({ page, app }) => {
-  await app.signIn(person('sunny'));
-  const rays = page.locator('#sunny .g-s-ray');
-  const lit = page.locator('#sunny .g-s-lit');
-  await expect(rays).toHaveCount(4);
-  await expect(lit).toHaveCount(0);
-  await expect(page.locator('#sunny')).not.toHaveClass(/hop/);
-  await app.add('leg press');
-  await app.check();
-  await app.finish();
-  await page.click('#summary-dialog .btn-primary');
-  await expect(lit).toHaveCount(1);
-  await expect(page.locator('#sunny')).toHaveClass(/hop/);
-  // Opening the app again is not a new workout
-  await page.reload();
-  await expect(lit).toHaveCount(1);
-  await expect(page.locator('#sunny')).not.toHaveClass(/hop/);
 });
 
 test('Blaze shows up with Plus Ultra, and his flame grows with the streak', async ({ page, app }) => {
@@ -1163,7 +1145,11 @@ for (const width of [320, 360, 390, 430]) {
     await expect(page.locator('#cal-headline')).toHaveText('250 calories over');
     await page.fill('#meal-label', 'beef'); await check('food search');
     await page.locator('.food-match').first().click(); await check('food serving');
-    await app.tab('progress'); await check('progress');
+    await app.progress(); await check('progress');
+    await app.tab('recovery'); await check('recovery');
+    await page.click('[data-part=legs]'); await check('recovery legs');
+    await page.click('#stretch-start'); await check('stretch'); await close();
+    await app.progress();
     await page.click('[data-past]'); await check('past workout');
     await page.click('#past-again');
     await app.check(0); await app.check(1);

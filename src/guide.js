@@ -578,14 +578,16 @@ export function skeleton(ex, pos) {
   const armFar = limb(armL, p.A ?? (front ? mirror(p.a) : p.a), ARM, p.t);
   const foot = (l, side, toe = p.toe) => {
     const flat = l.end[1] > 160 ? 90 : l.low + 90;
-    return at(l.end, front ? side * 55 : toe ?? flat, front ? 7 : 11);
+    return at(l.end, front ? toe ?? side * 55 : toe ?? flat, front ? 7 : 11);
   };
-  return { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe: foot(leg, 1), toeFar: foot(legFar, -1, p.Toe) };
+  return { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe: foot(leg, 1), toeFar: foot(legFar, -1, p.Toe ?? (front ? null : undefined)) };
 }
 
 const HEADS = {
   // A kettlebell
   bell: ['<path class="g-grip" d="M-9 -12Q-14 -27 0 -27Q14 -27 9 -12"/><path class="g-skull" d="M-11 13Q-17.5 8 -17.5 0A17.5 17.5 0 0 1 17.5 0Q17.5 8 11 13Z"/>', ''],
+  // A sun
+  sunny: [[-72, -36, 0, 36, 72].map((a) => line('ray', at([0, 0], 180 - a, 21.5), at([0, 0], 180 - a, 27))).join('') + '<circle class="g-skull" cx="0" cy="0" r="16"/>', ''],
   // Hair under the face, a headband over it
   ace: ['<path class="g-hair" d="M-15 -8Q-13 -24 3 -22Q16 -20 16 -7Z"/><path class="g-hair" d="M-4 -20q-3 -6 4 -8q-1 4 6 5q4 1 3 5z"/><circle class="g-skull" cx="0" cy="0" r="16"/>',
     '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/><path class="g-band" d="M-15.5 -9l-8.5 -3l2 5l-4.5 3l10.5 1z"/>']
@@ -596,9 +598,7 @@ const NO_GEAR = new Set(EXERCISES.filter((ex) => ex.equip === 'bw').map((ex) => 
 export const coachOf = (id) => (NO_GEAR.has(id) ? 'ace' : 'bell');
 
 // One frame
-export function drawGuide(id, pos) {
-  const ex = G[id];
-  const coach = coachOf(id);
+export function drawFigure(ex, coach, pos) {
   const { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe, toeFar } = skeleton(ex, pos);
   const c = {
     front, h: arm.end, H: armFar.end, f: leg.end, F: legFar.end, k: leg.joint, K: legFar.joint,
@@ -606,14 +606,16 @@ export function drawGuide(id, pos) {
   };
   const part = (cls, from, l) => line(cls, from, l.joint, l.end);
   const legs = (from, l, tip, far = '') => part(`${far}leg`, from, l) + line(`${far}shorts`, from, mix(from, l.joint, 0.62)) + line(`${far}shoe`, l.end, tip);
+  const thin = coach !== 'bell';
   const arms = (from, l, far = '') => part(`${far}arm`, from, l)
-    + (coach === 'ace' ? line(`${far}wrist`, mix(l.joint, l.end, 0.66), mix(l.joint, l.end, 0.78)) : '') + disc(`${far}hand`, l.end, coach === 'ace' ? 5.5 : 6);
+    + (coach === 'sunny' ? line(`${far}sleeve`, from, mix(from, l.joint, 0.5)) : '')
+    + (coach === 'ace' ? line(`${far}wrist`, mix(l.joint, l.end, 0.66), mix(l.joint, l.end, 0.78)) : '') + disc(`${far}hand`, l.end, thin ? 5.5 : 6);
   const waist = front ? [move(p.h, -11, 1), move(p.h, 11, 1)] : [p.h, mix(p.h, top, 0.12)];
   const body = (front
     ? `<path class="g-body" d="M${[move(top, -17, 0), move(top, 17, 0), move(p.h, 11, 0), move(p.h, -11, 0)].map(xy).join('L')}Z"/>`
     : line('back', p.h, top)) + line(front ? 'waist' : 'side-waist', ...waist);
-  // He smiles, then tries hard on the hard part
-  const hard = ex.hold || Math.abs(pos - 1) < 0.24;
+  // He smiles, then tries hard on the hard part. Sunny never strains.
+  const hard = coach !== 'sunny' && (ex.hold || Math.abs(pos - 1) < 0.24);
   const eyes = front || ex.face ? [-6, 6] : [-1, 8];
   const mouth = (eyes[0] + eyes[1]) / 2;
   const face = eyes.map((x, n) => {
@@ -635,17 +637,18 @@ export function drawGuide(id, pos) {
 }
 
 const viewBox = (up = 0) => `${-up / 2 - 8} ${-up - 8} ${216 + up} ${202 + up}`;
-export const guideSvg = (id, pos, label) => `<svg viewBox="${viewBox(G[id].up)}" role="img" aria-label="${label}">${G[id].view ? `<text class="g-view" x="100" y="184">${G[id].view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coachOf(id)}">${drawGuide(id, pos)}</g></svg>`;
+export const figureSvg = (ex, coach, pos, label) => `<svg viewBox="${viewBox(ex.up)}" role="img" aria-label="${label}">${ex.view ? `<text class="g-view" x="100" y="184">${ex.view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coach}">${drawFigure(ex, coach, pos)}</g></svg>`;
+export const drawGuide = (id, pos) => drawFigure(G[id], coachOf(id), pos);
+export const guideSvg = (id, pos, label) => figureSvg(G[id], coachOf(id), pos, label);
 export const guideEnd = (id) => G[id].p.length - 1;
 
-// Where he is after `ms`: rest at each pose, ease between them, then come back the same way
-const MOVE = 1100, REST = 450;
-export function guidePosition(id, ms) {
-  const last = guideEnd(id);
+// Where the figure is after `ms`: rest at each pose, ease between them, then come back the same way
+export function positionAt(last, ms, moving = 1100, rest = 450) {
   if (!last) return 0;
-  const step = ms / (MOVE + REST);
+  const step = ms / (moving + rest);
   const n = Math.floor(step) % (last * 2);
-  const k = Math.min(1, ((step % 1) * (MOVE + REST)) / MOVE);
+  const k = Math.min(1, ((step % 1) * (moving + rest)) / moving);
   const eased = (1 - Math.cos(Math.PI * k)) / 2;
   return n < last ? n + eased : last * 2 - n - eased;
 }
+export const guidePosition = (id, ms) => positionAt(guideEnd(id), ms);
