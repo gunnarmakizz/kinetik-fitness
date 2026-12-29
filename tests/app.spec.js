@@ -596,6 +596,8 @@ test('a workout finished without signal does not bring back an old week', async 
   // The phone has heard that its week is saved, so it has nothing left to send
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('weekPending')))).toEqual([]);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem(`kinetik.settings.v1:${localStorage.getItem('kinetik.account.v1')}`)).pending)).toEqual({});
+  // The day count is sent after the week. Closing before it arrives would send it again, over the newer one.
+  await page.evaluate(() => window.__allSaved());
   // Meanwhile another phone started a new week, and this one was closed with progress not sent yet
   const newer = { id: old.id + 5, goal: 'lose', done: [0, 1] };
   await page.goto('about:blank');

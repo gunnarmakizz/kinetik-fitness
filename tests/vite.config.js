@@ -13,11 +13,12 @@ export default {
       if (!id.endsWith('src/firebase.js')) return null;
       return `${code}
 import { connectAuthEmulator } from 'firebase/auth';
-import { connectFirestoreEmulator } from 'firebase/firestore';
+import { connectFirestoreEmulator, waitForPendingWrites } from 'firebase/firestore';
 connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 connectFirestoreEmulator(db, 'localhost', 8085);
 window.__signIn = (sub) => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub, email: sub + '@example.com', email_verified: true }))).then((r) => r.user.uid);
-window.__signOut = () => signOut(auth);`;
+window.__signOut = () => signOut(auth);
+window.__allSaved = () => waitForPendingWrites(db);`;
     }
   }],
   build: { ...base.build, outDir: path.resolve(import.meta.dirname, 'dist') }
