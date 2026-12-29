@@ -71,7 +71,7 @@ test('a body part shows its own stretches, from the list or the body', async ({ 
   await row(page, 'legs').click();
   await expect(row(page, 'legs')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#stretch-heading')).toHaveText('Leg stretches');
-  await expect(page.locator('#stretch-list')).toContainText('Wall Calf Stretch');
+  await expect(checks(page)).toHaveCount(3);
   await page.click('#stretch-all');
   await expect(page.locator('#stretch-heading')).toHaveText('Easy stretches');
   await expect(page.locator('#stretch-all')).toBeHidden();
@@ -81,6 +81,12 @@ test('a body part shows its own stretches, from the list or the body', async ({ 
   await expect(page.locator('#stretch-heading')).toHaveText('Easy stretches');
 });
 
+// Taps through one stretch, both sides if it has them
+const finish = async (page) => {
+  if (await page.locator('#stretch-done').textContent() === 'Done, other side') await page.click('#stretch-done');
+  await page.click('#stretch-done');
+};
+
 test('Otis walks through the stretches and lights a piece of his shell for each one', async ({ page, app }) => {
   await app.tab('recovery');
   const lit = page.locator('#otis .g-o-lit');
@@ -89,7 +95,7 @@ test('Otis walks through the stretches and lights a piece of his shell for each 
   await page.click('#stretch-start');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');
   await expect(page.locator('#stretch-art .otis .g-head')).toHaveCount(1);
-  await page.click('#stretch-done');
+  await finish(page);
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 2 of 3');
   // Stopping early keeps the place
   await page.click('#stretch-dialog .icon-close');
@@ -97,15 +103,15 @@ test('Otis walks through the stretches and lights a piece of his shell for each 
   await expect(page.locator('#stretch-start')).toHaveText('Keep going with Otis');
   await page.click('#stretch-start');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 2 of 3');
-  await page.click('#stretch-done');
-  await page.click('#stretch-done');
+  await finish(page);
+  await finish(page);
   await expect(page.locator('#stretch-dialog')).toBeHidden();
   await expect(lit).toHaveCount(3);
   await expect(page.locator('#recovery-title')).toHaveText('All stretched out');
   // Doing them again shows all three
   await page.click('#stretch-start');
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');
-  await page.click('#stretch-done');
+  await finish(page);
   await expect(page.locator('#stretch-title')).toHaveText('Stretch 2 of 3');
 });
 
@@ -165,11 +171,91 @@ test('Otis stands still when the phone asks for less movement', async ({ page, a
   await expect(page.locator('#stretch-pause')).toBeHidden();
 });
 
-test('every body part has stretches, and every stretch stays in the picture', async ({ page, app }) => {
+test('a stretch with sides is done on both, and Otis turns around', async ({ page, app }) => {
+  await app.tab('recovery');
+  await page.click('[data-part=legs]');
+  await page.locator('[data-stretch=quad]').click();
+  const sides = page.locator('#stretch-sides span');
+  await expect(sides.first()).toHaveClass(/on/);
+  await expect(page.locator('#stretch-art g.otis')).not.toHaveAttribute('transform', /scale/);
+  await expect(page.locator('#stretch-feel')).toHaveText('Feel it in the front of your thigh');
+  await expect(page.locator('#stretch-steps li')).toHaveCount(3);
+  await expect(page.locator('#stretch-watch')).toContainText('arch your back');
+  await page.click('#stretch-done');
+  await expect(sides.last()).toHaveClass(/on/);
+  await expect(page.locator('#stretch-art g.otis')).toHaveAttribute('transform', /scale\(-1/);
+  // Only counted after both sides
+  expect(await page.evaluate(() => localStorage.getItem('kinetik.stretched.v1'))).toBeNull();
+  await page.click('#stretch-done');
+  expect(await page.evaluate(() => localStorage.getItem('kinetik.stretched.v1'))).toContain('quad');
+  // One without sides goes straight on
+  await page.click('#stretch-dialog .icon-close');
+  await page.locator('[data-stretch=toe_reach]').click();
+  await expect(page.locator('#stretch-sides')).toBeHidden();
+});
+
+test('every stretch can be found, and one from the longer list opens on its own', async ({ page, app }) => {
+  const { STRETCHES } = await import('../src/recovery.js');
+  await app.tab('recovery');
+  await expect(page.locator('#more-list')).toBeHidden();
+  await page.click('#stretch-more');
+  await expect(page.locator('[data-stretch]')).toHaveCount(Object.keys(STRETCHES).length);
+  await page.locator('[data-stretch=cat]').click();
+  await expect(page.locator('#stretch-title')).toHaveText('Cat Stretch');
+  await page.click('#stretch-done');
+  await expect(page.locator('#stretch-dialog')).toBeHidden();
+  await expect(page.locator('[data-stretched=cat]')).toHaveAttribute('aria-pressed', 'true');
+  // It is an extra, so the three for today are still to do
+  await expect(page.locator('#otis .g-o-lit')).toHaveCount(0);
+  await page.click('[data-part=legs]');
+  await expect(page.locator('#more-list')).toBeHidden();
+  await expect(page.locator('#stretch-more')).toContainText('leg');
+});
+
+test('leg stretches follow the muscle that was trained', async ({ page, app }) => {
+  const uid = await app.signIn(person('hams'));
+  await lift(uid, [['rdl', [100, 5]], ['leg_curl', [60, 8]]], daysAgo(1));
+  await app.tab('recovery');
+  await expect(row(page, 'legs')).toContainText('Yesterday');
+  await expect(page.locator('#stretch-list .muted').first()).toHaveText('Back of your thighs');
+  await expect(page.locator('#stretch-list')).not.toContainText('Front of your thigh');
+});
+
+test('Otis offers stretches for the workout that was just saved', async ({ page, app }) => {
+  await app.signIn(person('after'));
+  await app.add('bench press');
+  await app.check();
+  await app.finish();
+  await expect(page.locator('#summary-stretch')).toBeVisible();
+  await page.click('#summary-stretch-btn');
+  await expect(page.locator('#summary-dialog')).toBeHidden();
+  await expect(page.locator('#stretch-name')).toHaveText('Doorway Stretch');
+  await expect(page.locator('#stretch-title')).toHaveText('Stretch 1 of 3');
+  await page.click('#stretch-dialog .icon-close');
+  await expect(page.locator('#panel-recovery')).toBeVisible();
+  // Saying no goes home as before
+  await app.add('leg press');
+  await app.check();
+  await app.finish();
+  await page.click('#summary-dialog form .btn');
+  await expect(page.locator('#panel-today')).toBeVisible();
+  await expect(page.locator('#stretch-dialog')).toBeHidden();
+});
+
+test('every stretch has three steps, a warning, a glowing spot and stays in the picture', async ({ page, app }) => {
   const { PARTS, STRETCHES, stretchesFor, stretchSvg } = await import('../src/recovery.js');
-  for (const { id } of PARTS) expect(stretchesFor(id).length, id).toBeGreaterThan(1);
+  const { EXERCISES } = await import('../src/data.js');
+  expect(Object.keys(STRETCHES).length).toBeGreaterThan(25);
+  for (const { id } of PARTS) expect(stretchesFor(id).length, id).toBeGreaterThan(2);
+  // Every muscle someone can train has at least two of its own
+  for (const muscle of new Set(EXERCISES.map((e) => e.muscle))) expect(Object.values(STRETCHES).filter((s) => s.muscles[0] === muscle).length, muscle).toBeGreaterThan(1);
   const frames = Object.entries(STRETCHES).flatMap(([id, s]) => {
-    expect(s.how.length, id).toBeGreaterThan(20);
+    expect(s.steps, id).toHaveLength(3);
+    expect(s.steps[2], id).toContain('5 slow breaths');
+    expect(s.watch.length, id).toBeGreaterThan(20);
+    expect(s.feel, id).toMatch(/^the /);
+    expect(stretchSvg(id, 0, id), id).not.toContain('g-glow');
+    expect(stretchSvg(id, 1, id), id).toContain('g-glow');
     return Array.from({ length: 11 }, (_, i) => [`${id} ${i / 10}`, stretchSvg(id, i / 10, id)]);
   });
   const outside = await page.evaluate((list) => {

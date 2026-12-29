@@ -9,6 +9,8 @@
 // that points toward us and so looks shorter. Angles: 0 down, 90 right, 180 up, 270 left.
 // Side views face right. With v: 'f' he faces us and the left side mirrors the right.
 // up: extra room above him. view: words under the picture. face: 1 when his body is sideways but he looks at us.
+// arch: how far his back rounds. turn: -1 to 1 when he turns his chest and face to one side.
+// flat: true when he lies on his shell, so it tucks in and his back rests on the floor.
 // over: 1 when his arms go past his head, so they pass behind it.
 
 import { EXERCISES } from './data.js';
@@ -37,7 +39,7 @@ function limb(from, spec, bone, back) {
 }
 
 const mirror = (s) => (s.length === 5 ? [200 - s[0], s[1], 0, 200 - s[3], s[4]] : s.length === 2 ? [-s[0], -s[1]] : s[3] ? [-s[0], s[1], -s[2], 1] : [200 - s[0], s[1], -s[2]]);
-const mix = (a, b, k) => (Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : a + (b - a) * k);
+export const mix = (a, b, k) => (Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : a + (b - a) * k);
 const between = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key, mix(a[key], b[key] ?? a[key], k)]));
 
 /* Equipment. Each one gets the figure's joints and returns a drawing. */
@@ -570,8 +572,9 @@ export function skeleton(ex, pos) {
   const headAngle = p.n ?? p.t;
   const head = move(at(top, headAngle, 20), 0, p.hd ?? 0);
 
+  const turned = Math.abs(p.turn || 0) * 5;
   const [hipR, hipL] = front ? [move(p.h, 9, 0), move(p.h, -9, 0)] : [p.h, move(p.h, -3, 0)];
-  const [armR, armL] = front ? [move(top, 17, 0), move(top, -17, 0)] : [top, move(top, -2, 0)];
+  const [armR, armL] = front ? [move(top, 17 - turned, 0), move(top, turned - 17, 0)] : [top, move(top, -2, 0)];
   const leg = limb(hipR, p.l, LEG, p.t);
   const legFar = limb(hipL, p.L ?? (front ? mirror(p.l) : p.l), LEG, p.t);
   const arm = limb(armR, p.a, ARM, p.t);
@@ -600,10 +603,10 @@ export const coachOf = (id) => (NO_GEAR.has(id) ? 'ace' : 'bell');
 // Otis: a calm, half-closed eye behind a round lens, with a bushy brow
 export const glasses = (x, out) => `<circle class="g-lens" cx="${x}" cy="-1.6" r="4.7"/><path class="g-lid" d="M${x - 2.5} -1.8q2.5 2.5 5 0"/><path class="g-brow" d="M${x - out * 3} -9.2Q${x + out * 1.5} -11.6 ${x + out * 6.5} -6.6"/>`;
 // His shell sits on his back
-function shell(front, hip, top, t) {
-  const mid = mix(hip, top, 0.5);
+function shell(front, hip, top, t, arch = 0, flat = false) {
+  const mid = at(mix(hip, top, 0.5), t + 90, arch);
   if (front) return `<g transform="translate(${xy(mid)}) rotate(${(180 - t).toFixed(1)})"><ellipse class="g-shell" cx="0" cy="1" rx="27" ry="29"/></g>`;
-  return `<g transform="translate(${xy(at(mid, t + 90, 9))}) rotate(${(180 - t).toFixed(1)})"><path class="g-shell" d="M8 -28Q-22 -25 -22 0Q-22 25 8 28Z"/><path class="g-shell-line" d="M-20 -9L6 -11M-20 9L6 11"/></g>`;
+  return `<g transform="translate(${xy(at(mid, t + 90, 9))}) rotate(${(180 - t).toFixed(1)})${flat ? ' scale(.4 1)' : ''}"><path class="g-shell" d="M8 -28Q-22 -25 -22 0Q-22 25 8 28Z"/><path class="g-shell-line" d="M-20 -9L6 -11M-20 9L6 11"/></g>`;
 }
 
 // One frame
@@ -621,11 +624,11 @@ export function drawFigure(ex, coach, pos) {
     + (coach === 'ace' ? line(`${far}wrist`, mix(l.joint, l.end, 0.66), mix(l.joint, l.end, 0.78)) : '') + disc(`${far}hand`, l.end, thin ? 5.5 : 6);
   const waist = front ? [move(p.h, -11, 1), move(p.h, 11, 1)] : [p.h, mix(p.h, top, 0.12)];
   const body = (front
-    ? `<path class="g-body" d="M${[move(top, -17, 0), move(top, 17, 0), move(p.h, 11, 0), move(p.h, -11, 0)].map(xy).join('L')}Z"/>`
-    : line('back', p.h, top)) + line(front ? 'waist' : 'side-waist', ...waist);
+    ? `<path class="g-body" d="M${[armL, armR, move(p.h, 11, 0), move(p.h, -11, 0)].map(xy).join('L')}Z"/>`
+    : p.arch ? `<path class="g-back" d="M${xy(p.h)}Q${xy(at(mix(p.h, top, 0.5), p.t + 90, p.arch * 2))} ${xy(top)}"/>` : line('back', p.h, top)) + line(front ? 'waist' : 'side-waist', ...waist);
   // He smiles, then tries hard on the hard part. Otis never strains.
   const hard = coach !== 'otis' && (ex.hold || Math.abs(pos - 1) < 0.24);
-  const eyes = front || ex.face ? [-6, 6] : [-1, 8];
+  const eyes = front || ex.face ? [-6 + (p.turn || 0) * 5, 6 + (p.turn || 0) * 5] : [-1, 8];
   const mouth = (eyes[0] + eyes[1]) / 2;
   const face = eyes.map((x, n) => {
     const out = n ? 1 : -1;
@@ -639,7 +642,7 @@ export function drawFigure(ex, coach, pos) {
   const headArt = `<g class="g-head" transform="translate(${xy(head)}) rotate(${(180 - headAngle).toFixed(1)})">${under}${face}${over}</g>`;
   const props = (list) => (list || []).map((draw) => draw(c)).join('');
 
-  return props(ex.b) + (coach === 'otis' ? shell(front, p.h, top, p.t) : '')
+  return props(ex.b) + (coach === 'otis' ? shell(front, p.h, top, p.t, p.arch, ex.flat) : '')
     + legs(hipL, legFar, toeFar, front ? '' : 'far-') + (front ? '' : arms(armL, armFar, 'far-'))
     + legs(hipR, leg, toe) + body + (ex.over ? '' : headArt)
     + props(ex.f)
@@ -647,7 +650,7 @@ export function drawFigure(ex, coach, pos) {
 }
 
 const viewBox = (up = 0) => `${-up / 2 - 8} ${-up - 8} ${216 + up} ${202 + up}`;
-export const figureSvg = (ex, coach, pos, label) => `<svg viewBox="${viewBox(ex.up)}" role="img" aria-label="${label}">${ex.view ? `<text class="g-view" x="100" y="184">${ex.view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coach}">${drawFigure(ex, coach, pos)}</g></svg>`;
+export const figureSvg = (ex, coach, pos, label, art = drawFigure(ex, coach, pos), place = '') => `<svg viewBox="${viewBox(ex.up)}" role="img" aria-label="${label}">${ex.view ? `<text class="g-view" x="100" y="184">${ex.view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coach}"${place}>${art}</g></svg>`;
 export const drawGuide = (id, pos) => drawFigure(G[id], coachOf(id), pos);
 export const guideSvg = (id, pos, label) => figureSvg(G[id], coachOf(id), pos, label);
 export const guideEnd = (id) => G[id].p.length - 1;

@@ -540,7 +540,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .figure-art .ace .g-eye { fill: #16201b; }
 .figure-art .ace .g-teeth { stroke: #16201b; stroke-width: 1.5; }
 /* Otis: green, with a pale belly and his shell */
-:root { --otis: #9cc58d; --otis-far: #7ba56e; --belly: #e3dcb8; --belly-far: #c9c199; --shell: #3b7a58; --shell-edge: #1f4634; }
+:root { --warm: #e2654c; --otis: #9cc58d; --otis-far: #7ba56e; --belly: #e3dcb8; --belly-far: #c9c199; --shell: #3b7a58; --shell-edge: #1f4634; }
 .figure-art .otis { --skin: var(--otis); --skin-far: var(--otis-far); --suit: var(--belly); --suit-far: var(--belly-far); }
 .figure-art .otis :is(.g-back, .g-body, .g-waist, .g-side-waist) { stroke: var(--suit); }
 .figure-art .otis .g-body { fill: var(--suit); }
@@ -558,6 +558,10 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .figure-art .otis .g-lens, .otis-art .g-lens { fill: rgb(255 255 255 / 0.45); stroke: #4a3a22; stroke-width: 1.2; }
 .figure-art .otis .g-lid, .otis-art .g-lid { fill: none; stroke: #16201b; stroke-width: 1.8; stroke-linecap: round; }
 .figure-art .otis .g-brow, .otis-art .g-brow { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; }
+/* Where a stretch is felt */
+.figure-art .g-towel { stroke: #6f9fc4; stroke-width: 4; }
+.figure-art .g-warm, .figure-art .g-hot { stroke: var(--warm); stroke-width: 12; opacity: 0.35; }
+.figure-art .g-hot { stroke-width: 6; opacity: 1; }
 .figure-art .g-bar { stroke: var(--muted-foreground); stroke-width: 4; }
 .figure-art .g-weight { stroke: var(--muted-foreground); stroke-width: 7; }
 .figure-art .g-cable { stroke: var(--muted-foreground); stroke-width: 1.5; }
@@ -797,8 +801,17 @@ dialog[open] { display: flex; flex-direction: column; }
 .stretch-open { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: none; background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
 .stretch-open strong, .stretch-open .muted { display: block; font-size: 15px; }
 .stretch-open .muted { font-size: 14px; }
-.stretch-text { text-align: center; line-height: 1.45; }
+.stretch-text { display: grid; justify-items: center; gap: 10px; text-align: center; line-height: 1.35; }
 .stretch-text h2 { font-size: 21px; }
+#stretch-sides { display: flex; gap: 6px; }
+#stretch-sides span { padding: 4px 14px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted-foreground); font-size: 14px; }
+#stretch-sides .on { border-color: transparent; background: var(--secondary); color: var(--secondary-foreground); font-weight: 700; }
+#stretch-feel { font-weight: 600; }
+#stretch-feel::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--warm); }
+.stretch-offer { display: grid; gap: 12px; padding: 14px; border-radius: 16px; background: var(--secondary); color: var(--secondary-foreground); text-align: left; line-height: 1.4; }
+.stretch-offer > div { display: flex; align-items: center; gap: 14px; }
+.otis-art { flex: none; width: 74px; }
+.otis-art svg { display: block; width: 100%; overflow: visible; }
 
 /* This week, and the way to Progress */
 .week-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding-block: 10px; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }

@@ -282,6 +282,8 @@
           <p id="stretch-count" class="muted"></p>
           <div id="stretch-list"></div>
           <button id="stretch-start" type="button" class="btn btn-primary full"></button>
+          <button id="stretch-more" type="button" aria-controls="more-list" class="btn btn-ghost full"></button>
+          <div id="more-list" hidden></div>
         </div>
       </section>
 
@@ -485,7 +487,14 @@
       </div>
       <div id="summary-stats" class="grid grid-2"></div>
       <div id="summary-prs" class="stack-sm"></div>
-      <form method="dialog"><button type="submit" autofocus class="btn btn-primary full">Done</button></form>
+      <div id="summary-stretch" class="stretch-offer">
+        <div>
+          <span id="summary-otis" class="otis-art"></span>
+          <p><strong>Stretch while you’re warm?</strong><br><span id="summary-stretch-text"></span></p>
+        </div>
+        <button id="summary-stretch-btn" type="button" class="btn btn-primary full">Stretch with Otis</button>
+      </div>
+      <form method="dialog"><button type="submit" autofocus class="btn btn-ghost full">Done</button></form>
     </div>
   </dialog>
 
@@ -615,7 +624,7 @@
     </div>
   </dialog>
 
-  <!-- Show me: how to do one exercise -->
+  <!-- One stretch with Otis -->
   <dialog id="stretch-dialog" class="sheet" closedby="any" aria-labelledby="stretch-title">
     <div class="dialog-head">
       <h1 id="stretch-title"></h1>
@@ -626,16 +635,19 @@
         <div id="stretch-art" class="figure-art"></div>
         <button id="stretch-pause" type="button" class="btn btn-ghost btn-xs figure-pause">Pause</button>
       </div>
-      <div class="stretch-text stack-sm" aria-live="polite">
+      <div class="stretch-text" aria-live="polite">
         <h2 id="stretch-name"></h2>
-        <p id="stretch-how"></p>
-        <p><strong>Take 5 slow breaths</strong></p>
-        <p class="muted">Go only as far as feels good. Stop if anything hurts.</p>
+        <p id="stretch-sides"><span>One side</span><span>Other side</span></p>
+        <p id="stretch-feel"></p>
       </div>
+      <ol id="stretch-steps" class="guide-steps"></ol>
+      <p class="guide-watch"><strong>Watch out:</strong> <span id="stretch-watch"></span></p>
+      <p class="muted">Go only as far as feels good. Stop if anything hurts.</p>
     </div>
     <div class="sheet-foot"><button id="stretch-done" type="button" class="btn btn-primary full"></button></div>
   </dialog>
 
+  <!-- Show me: how to do one exercise -->
   <dialog id="guide-dialog" class="sheet" closedby="any" aria-labelledby="guide-title">
     <div class="dialog-head">
       <h1 id="guide-title"></h1>

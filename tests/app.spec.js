@@ -1147,8 +1147,10 @@ for (const width of [320, 360, 390, 430]) {
     await page.locator('.food-match').first().click(); await check('food serving');
     await app.progress(); await check('progress');
     await app.tab('recovery'); await check('recovery');
+    await page.click('#stretch-more'); await check('every stretch');
     await page.click('[data-part=legs]'); await check('recovery legs');
-    await page.click('#stretch-start'); await check('stretch'); await close();
+    await page.click('#stretch-more'); await check('every leg stretch');
+    await page.click('#stretch-start'); await check('stretch'); await page.click('#stretch-done'); await check('the other side'); await close();
     await app.progress();
     await page.click('[data-past]'); await check('past workout');
     await page.click('#past-again');
@@ -1159,5 +1161,6 @@ for (const width of [320, 360, 390, 430]) {
     const tops = await page.locator('.tab-icon').evaluateAll((l) => [...new Set(l.map((i) => Math.round(i.getBoundingClientRect().top)))]);
     expect(tops, 'tab icons line up').toHaveLength(1);
     await page.click('[data-rm-ex]'); await check('undo');
+    await page.click('#finish-session-btn'); await expect(page.locator('#summary-stretch')).toBeVisible(); await check('workout saved');
   });
 }

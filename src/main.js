@@ -28,7 +28,7 @@ import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze } from './crew.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
-import { PARTS, STRETCHES, partOf, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
+import { PARTS, STRETCHES, partOf, everyStretch, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
 normalizeLocalhostRedirect();
 
@@ -1746,9 +1746,20 @@ async function finishSession() {
     document.getElementById('summary-prs').innerHTML = newPrs.length
       ? newPrs.map((p) => `<div class="badge" style="width:100%;justify-content:space-between;padding:8px 12px"><span>New best · ${esc(p.name)}</span><strong>${p.val}</strong></div>`).join('')
       : '';
+    const muscles = [...new Set(completedEx.map(muscleOf).filter(Boolean))];
+    const parts = [...new Set(muscles.map(partOf))];
+    document.getElementById('summary-otis').innerHTML = otisSvg(0, 3);
+    document.getElementById('summary-stretch-text').textContent = `3 easy ones${parts.length === 1 ? ` for your ${PARTS.find((p) => p.id === parts[0]).name.toLowerCase()}` : ''}. 5 slow breaths each.`;
     const dlg = document.getElementById('summary-dialog');
     dlg.showModal();
-    dlg.addEventListener('close', () => { dlg.returnValue = ''; switchTab('today'); }, { once: true });
+    dlg.addEventListener('close', () => {
+      const stretch = dlg.returnValue === 'stretch';
+      dlg.returnValue = '';
+      if (!stretch) { switchTab('today'); return; }
+      recoveryPart = null;
+      switchTab('recovery');
+      openStretches(pickStretches(muscles));
+    }, { once: true });
   } catch (err) {
     finishFailed(err);
   } finally {
@@ -1756,6 +1767,7 @@ async function finishSession() {
   }
 }
 finishBtns.forEach((b) => b.addEventListener('click', finishSession));
+document.getElementById('summary-stretch-btn').addEventListener('click', () => document.getElementById('summary-dialog').close('stretch'));
 
 // Exercise Picker. Also starts a workout without a plan: the first pick begins it.
 const pickerDlg = document.getElementById('exercise-picker-dialog');
@@ -2478,27 +2490,28 @@ function renderProgress() {
 
 // ============== RECOVERY ==============
 let recoveryPart = null;
+let moreOpen = false;
 let otisDrawn = null;
-// Days since each body part was trained, from saved workouts
+const muscleOf = ({ id }) => EX_MAP[guideFor({ id, name: EX_MAP[id]?.name || String(id) })]?.muscle;
+// Days since each body part and each muscle was trained, from saved workouts
 function trainedAgo() {
   const today = Date.parse(dayKey());
   const ago = {};
   for (const h of state.workouts) {
     if (h.type !== 'strength') continue;
     const days = Math.max(0, Math.round((today - Date.parse(dayKey(h.date))) / 86400000));
-    for (const { id } of h.exercises || []) {
-      const name = EX_MAP[id]?.name || String(id);
-      const part = partOf(EX_MAP[guideFor({ id, name })]?.muscle);
-      if (part && Number.isFinite(days)) ago[part] = Math.min(ago[part] ?? Infinity, days);
+    for (const muscle of (h.exercises || []).map(muscleOf)) {
+      const part = partOf(muscle);
+      if (part && Number.isFinite(days)) for (const key of [part, muscle]) ago[key] = Math.min(ago[key] ?? Infinity, days);
     }
   }
   return ago;
 }
 const agoText = (days) => (days === undefined ? 'Not yet' : days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days > 30 ? 'Over a month' : `${days} days ago`);
 function recoveryList(ago = trainedAgo()) {
-  if (recoveryPart) return stretchesFor(recoveryPart);
+  if (recoveryPart) return stretchesFor(recoveryPart, ago).slice(0, 3);
   const last = Math.min(...Object.values(ago));
-  return pickStretches(last <= 4 ? PARTS.filter((p) => ago[p.id] === last).map((p) => p.id) : []);
+  return pickStretches(last <= 4 ? Object.keys(ago).filter((key) => partOf(key) && ago[key] === last) : []);
 }
 function renderRecovery() {
   const ago = trainedAgo();
@@ -2519,14 +2532,23 @@ function renderRecovery() {
 
   document.getElementById('body-map').innerHTML = bodyMap(ago, recoveryPart);
   document.getElementById('part-list').innerHTML = PARTS.map(({ id, name }) => `<button type="button" data-part="${id}" aria-pressed="${id === recoveryPart}" class="part-row"><i class="swatch" data-ago="${agoShade(ago[id])}"></i><span><strong>${name}</strong><span class="muted">${agoText(ago[id])}</span></span></button>`).join('');
-  document.getElementById('stretch-heading').textContent = PARTS.find((p) => p.id === recoveryPart)?.title || 'Easy stretches';
+  const word = PARTS.find((p) => p.id === recoveryPart)?.word;
+  document.getElementById('stretch-heading').textContent = word ? `${word[0].toUpperCase()}${word.slice(1)} stretches` : 'Easy stretches';
   document.getElementById('stretch-all').hidden = !recoveryPart;
   document.getElementById('stretch-count').textContent = `${done} of ${list.length} done · 5 slow breaths each`;
-  document.getElementById('stretch-list').innerHTML = list.map((id) => {
+  const rows = (ids) => ids.map((id) => {
     const { name, feel } = STRETCHES[id];
     const on = stretched.includes(id);
-    return `<div class="stretch-row"><button type="button" data-stretch="${id}" class="stretch-open"><strong>${name}</strong><span class="muted">${feel}</span></button><button type="button" data-stretched="${id}" aria-pressed="${on}" aria-label="${name} done" class="check-btn">✓</button></div>`;
+    return `<div class="stretch-row"><button type="button" data-stretch="${id}" class="stretch-open"><strong>${name}</strong><span class="muted">${feel[4].toUpperCase()}${feel.slice(5)}</span></button><button type="button" data-stretched="${id}" aria-pressed="${on}" aria-label="${name} done" class="check-btn">✓</button></div>`;
   }).join('');
+  document.getElementById('stretch-list').innerHTML = rows(list);
+  const rest = (recoveryPart ? stretchesFor(recoveryPart, ago) : everyStretch()).filter((id) => !list.includes(id));
+  const more = document.getElementById('stretch-more');
+  more.hidden = !rest.length;
+  more.textContent = moreOpen ? 'Show fewer' : word ? `${rest.length} more ${word} stretch${rest.length === 1 ? '' : 'es'}` : `See all ${list.length + rest.length} stretches`;
+  more.setAttribute('aria-expanded', moreOpen);
+  document.getElementById('more-list').hidden = !moreOpen;
+  document.getElementById('more-list').innerHTML = moreOpen ? rows(rest) : '';
   document.getElementById('stretch-start').textContent = all ? 'Stretch again' : done ? 'Keep going with Otis' : 'Stretch with Otis';
 }
 function markStretch(id, on) {
@@ -2540,15 +2562,25 @@ document.getElementById('panel-recovery').addEventListener('click', (e) => {
   const open = e.target.closest('[data-stretch]')?.dataset.stretch;
   if (part) {
     recoveryPart = part === recoveryPart ? null : part;
+    moreOpen = false;
     renderRecovery();
     document.querySelector(`[data-part="${part}"]`).focus({ preventScroll: true });
   } else if (check) {
     markStretch(check, !loadStretched().includes(check));
     document.querySelector(`[data-stretched="${check}"]`).focus({ preventScroll: true });
-  } else if (open) openStretches(open);
+  } else if (open) {
+    // One from the longer list opens on its own
+    const list = recoveryList();
+    openStretches(list.includes(open) ? list : [open], open);
+  }
+});
+document.getElementById('stretch-more').addEventListener('click', () => {
+  moreOpen = !moreOpen;
+  renderRecovery();
 });
 document.getElementById('stretch-all').addEventListener('click', () => {
   recoveryPart = null;
+  moreOpen = false;
   renderRecovery();
   document.getElementById('stretch-heading').scrollIntoView({ block: 'nearest' });
 });
@@ -2557,7 +2589,7 @@ document.getElementById('stretch-all').addEventListener('click', () => {
 const stretchDlg = document.getElementById('stretch-dialog');
 const stretchArt = document.getElementById('stretch-art');
 const stretchPause = document.getElementById('stretch-pause');
-let stretchRun = { list: [], i: 0 };
+let stretchRun = { list: [], i: 0, other: false };
 const nextStretch = () => {
   const { list, i, again } = stretchRun;
   const stretched = loadStretched();
@@ -2565,36 +2597,46 @@ const nextStretch = () => {
   const later = list.findIndex((_, n) => n > i && left(n));
   return later >= 0 || again ? later : list.findIndex((_, n) => n !== i && left(n));
 };
-function openStretches(id) {
-  const list = recoveryList();
+function openStretches(list, id) {
   const stretched = loadStretched();
   const first = list.findIndex((x) => !stretched.includes(x));
-  stretchRun = { list, i: id ? list.indexOf(id) : Math.max(0, first), again: first < 0 };
+  stretchRun = { list, i: id ? list.indexOf(id) : Math.max(0, first), again: first < 0, other: false };
   stretchDlg.showModal();
   showStretch();
 }
 function showStretch() {
-  const { list, i } = stretchRun;
+  const { list, i, other } = stretchRun;
   const id = list[i];
-  const { name, how } = STRETCHES[id];
+  const { name, feel, steps, watch, sides } = STRETCHES[id];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.getElementById('stretch-title').textContent = `Stretch ${i + 1} of ${list.length}`;
+  document.getElementById('stretch-title').textContent = list.length > 1 ? `Stretch ${i + 1} of ${list.length}` : name;
   document.getElementById('stretch-name').textContent = name;
-  document.getElementById('stretch-how').textContent = how;
-  document.getElementById('stretch-done').textContent = nextStretch() < 0 ? 'Done' : 'Done, next stretch';
+  document.getElementById('stretch-name').hidden = list.length === 1;
+  document.getElementById('stretch-sides').hidden = !sides;
+  [...document.getElementById('stretch-sides').children].forEach((el, n) => el.classList.toggle('on', n === Number(other)));
+  document.getElementById('stretch-feel').textContent = `Feel it in ${feel}`;
+  document.getElementById('stretch-steps').innerHTML = steps.map((s) => `<li>${s}</li>`).join('');
+  document.getElementById('stretch-watch').textContent = watch;
+  document.getElementById('stretch-done').textContent = sides && !other ? 'Done, other side' : nextStretch() < 0 ? 'Done' : 'Done, next stretch';
   stretchArt.innerHTML = calm
-    ? ['Start', 'Stretch'].map((label, pos) => `<figure>${stretchSvg(id, pos, `${name}, ${label.toLowerCase()}`)}<figcaption>${label}</figcaption></figure>`).join('')
-    : stretchSvg(id, 0, `Otis doing the ${name}`);
+    ? ['Start', 'Stretch'].map((label, pos) => `<figure>${stretchSvg(id, pos, `${name}, ${label.toLowerCase()}`, other)}<figcaption>${label}</figcaption></figure>`).join('')
+    : stretchSvg(id, 0, `Otis doing the ${name}`, other);
   stretchPause.hidden = calm;
   stretchDlg.querySelector('.dialog-body').scrollTop = 0;
   stretchPlayer.start(calm ? null : (ms) => stretchFrame(id, ms));
 }
-document.getElementById('stretch-start').addEventListener('click', () => openStretches());
+document.getElementById('stretch-start').addEventListener('click', () => openStretches(recoveryList()));
 document.getElementById('stretch-done').addEventListener('click', () => {
+  if (STRETCHES[stretchRun.list[stretchRun.i]].sides && !stretchRun.other) {
+    stretchRun.other = true;
+    showStretch();
+    return;
+  }
   const next = nextStretch();
   markStretch(stretchRun.list[stretchRun.i], true);
   if (next < 0) { stretchDlg.close(); return; }
   stretchRun.i = next;
+  stretchRun.other = false;
   showStretch();
 });
 
