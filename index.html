@@ -114,10 +114,11 @@
           <button id="enter-ultra-btn" type="button" data-goto-tab="plusultra" class="btn btn-gold full" hidden><svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg> Enter Plus Ultra</button>
         </div>
 
-        <button type="button" data-goto-tab="progress" class="card compact-card stat-card">
+        <button id="week-card-today" type="button" data-goto-tab="progress" class="card compact-card stat-card">
           <span class="eyebrow">This week</span>
           <strong id="week-count-text" class="tabular">0 of 4</strong>
           <span class="muted">workouts</span>
+          <span id="sunny" aria-hidden="true"></span>
         </button>
         <button type="button" data-goto-tab="food" class="card compact-card stat-card">
           <span class="eyebrow">Food today</span>
@@ -295,11 +296,12 @@
       <!-- PLUS ULTRA (SECRET TAB: OPEN ON STRONG DAYS DURING A STREAK) -->
       <section id="panel-plusultra" role="tabpanel" aria-labelledby="tab-plusultra" hidden class="panel animate-in">
         <div class="pu-hero">
-          <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>
           <div>
             <h2 class="pu-title">Plus Ultra</h2>
             <p id="pu-streak-text" class="tabular"></p>
+            <p id="pu-flame-note" class="pu-flame-note"></p>
           </div>
+          <div id="pu-blaze" aria-hidden="true"></div>
         </div>
 
         <div class="card stack-sm">
@@ -438,7 +440,7 @@
   <!-- Plus Ultra unlock -->
   <dialog id="unlock-dialog" class="unlock-dialog" aria-labelledby="unlock-title">
     <form method="dialog" class="unlock-body">
-      <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4.5 13.6h6L9.2 22l9.3-12h-6.2z"/></svg>
+      <div id="unlock-blaze" aria-hidden="true"></div>
       <p class="unlock-count">4 Strong days</p>
       <h1 id="unlock-title">Go beyond. <strong>Plus Ultra</strong></h1>
       <p>You showed up strong four times. This is where you push past your best.</p>

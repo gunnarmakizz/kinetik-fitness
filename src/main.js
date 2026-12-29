@@ -26,6 +26,7 @@ import {
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
+import { sunnySvg, blazeSvg, drawBlaze } from './crew.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 
 normalizeLocalhostRedirect();
@@ -624,8 +625,11 @@ function startSync(user) {
   const mine = (col, ...more) => query(collection(db, col), where('ownerId', '==', user.uid), ...more);
 
   let ordered = true;
+  let workoutsLoaded = false;
   listenTo('workouts', () => (ordered ? mine('workouts', orderBy('date', 'desc')) : mine('workouts')), (docs) => {
     state.workouts = docs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (!workoutsLoaded) sunnySeen = null;
+    workoutsLoaded = true;
     renderAll();
   }, (snap) => clearSyncedDraft(snap.docs), (err) => {
     if (String(err?.message || '').includes('index')) ordered = false;
@@ -1179,6 +1183,7 @@ function renderToday() {
   const weekStart = addDays(dayKey(now), -6);
   const doneCount = state.workouts.filter((h) => dayKey(h.date) >= weekStart && dayKey(h.date) <= dayKey(now)).length;
   document.getElementById('week-count-text').textContent = `${doneCount} of ${state.weeklyGoal}`;
+  renderSunny(doneCount);
 
   // Fuel snapshot
   const meals = state.nutritionLogs.filter((m) => m.day === dayKey());
@@ -1212,6 +1217,22 @@ function updateCheckInUI(checkIns = loadCheckIns()) {
   document.getElementById('tab-plusultra').hidden = !streak.open;
   document.getElementById('enter-ultra-btn').hidden = !streak.open;
   if (streak.alive) renderStreakCard(streak);
+}
+
+// Sunny hops when a workout has been added since Today was last on screen
+let sunnySeen = null;
+function renderSunny(done) {
+  const el = document.getElementById('sunny');
+  const drawn = `${done}/${state.weeklyGoal}`;
+  const changed = el.dataset.drawn !== drawn;
+  if (changed) {
+    el.dataset.drawn = drawn;
+    el.innerHTML = sunnySvg(done, state.weeklyGoal);
+  }
+  sunnySeen ??= done;
+  if (document.getElementById('panel-today').hidden) return;
+  if (changed || sunnySeen !== done) el.classList.toggle('hop', done > sunnySeen && done <= state.weeklyGoal);
+  sunnySeen = done;
 }
 
 function renderStreakCard(streak) {
@@ -1274,6 +1295,7 @@ document.querySelectorAll('[data-feel]').forEach((b) => b.addEventListener('clic
   renderToday();
   if (!before.alive && streak.alive) {
     document.getElementById('unlock-dialog').showModal();
+    powerUp(document.getElementById('unlock-blaze'), streak.count, UNLOCK_VIEW, true);
     return;
   }
   const day = dayKey();
@@ -2709,8 +2731,42 @@ function addUltraSet(exId, set) {
 
 const puStatus = (done, label) => `<span class="pu-status${done ? ' done' : ''}" role="img" aria-label="${label}: ${done ? 'done' : 'not done yet'}">${done ? '✓' : ''}</span>`;
 
+// Blaze stands in the banner. His flame grows with the streak, and he goes all out when a finisher is done.
+const BANNER_VIEW = '35 -68 130 206';
+const UNLOCK_VIEW = '22 -28 156 216';
+let blazeFrame = 0;
+let blazeDone = null;
+function powerUp(el, days, view, stay) {
+  cancelAnimationFrame(blazeFrame);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.innerHTML = blazeSvg(days, calm && stay ? 1 : 0, view);
+  if (calm) return;
+  const art = el.querySelector('g');
+  let begun = 0;
+  const step = (now) => {
+    begun ||= now;
+    const t = (now - begun) / 1000;
+    const up = Math.min(1, t / 0.45);
+    const down = stay ? 0 : Math.min(1, Math.max(0, t - 1.6) / 0.45);
+    const k = up - down;
+    art.innerHTML = drawBlaze(days, k * k * (3 - 2 * k));
+    if (stay ? up < 1 : down < 1) blazeFrame = requestAnimationFrame(step);
+  };
+  blazeFrame = requestAnimationFrame(step);
+}
+function renderBlaze(days, finished) {
+  const el = document.getElementById('pu-blaze');
+  const visible = !document.getElementById('panel-plusultra').hidden;
+  if (visible && blazeDone !== null && finished > blazeDone) powerUp(el, days, BANNER_VIEW);
+  else if (el.dataset.days !== String(days)) el.innerHTML = blazeSvg(days, 0, BANNER_VIEW);
+  el.dataset.days = days;
+  if (visible) blazeDone = finished;
+}
+
 function renderPlusUltra() {
-  document.getElementById('pu-streak-text').textContent = `${getStreak().count} Strong days and counting`;
+  const days = getStreak().count;
+  document.getElementById('pu-streak-text').textContent = `${days} Strong days and counting`;
+  document.getElementById('pu-flame-note').textContent = days < 30 ? 'Blaze’s flame grows with every Strong day.' : 'Blaze’s flame is as big as it gets!';
   document.getElementById('pu-workout-btn').hidden = !state.activeSession;
 
   const ids = [...new Set(state.workouts
@@ -2738,6 +2794,7 @@ function renderPlusUltra() {
   const drop = getDropSet();
   const dropAdded = sets.some((s) => s.drop);
   const dropDone = doneToday.has('drop-set');
+  renderBlaze(days, doneToday.size + (bonus >= BONUS_GOAL ? 1 : 0));
   const extraRep = doneToday.has('one-more-rep');
   document.getElementById('pu-finishers-list').innerHTML = `
     <div class="pu-finisher${bonus >= BONUS_GOAL ? ' done' : ''}">

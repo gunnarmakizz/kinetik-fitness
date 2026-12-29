@@ -1,4 +1,4 @@
-// "Show me": a small figure acts out each built-in exercise, with three steps and one warning.
+// "Show me": Bell or Ace acts out each built-in exercise, with three steps and one warning.
 //
 // A pose lists where the body is. x runs 0-200 and y 0-190 with the floor at 184.
 //   h: hips [x, y]    t: angle of the back    n: angle of the head, when it differs from the back
@@ -11,10 +11,12 @@
 // up: extra room above him. view: words under the picture. face: 1 when his body is sideways but he looks at us.
 // over: 1 when his arms go past his head, so they pass behind it.
 
+import { EXERCISES } from './data.js';
+
 const BACK = 44, LEG = 35, ARM = 25;
-const at = ([x, y], deg, len) => [x + len * Math.sin(deg * Math.PI / 180), y + len * Math.cos(deg * Math.PI / 180)];
+export const at = ([x, y], deg, len) => [x + len * Math.sin(deg * Math.PI / 180), y + len * Math.cos(deg * Math.PI / 180)];
 const angleOf = (dx, dy) => Math.atan2(dx, dy) * 180 / Math.PI;
-const xy = ([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+export const xy = ([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 
 // Joint and end of a limb. Bones never stretch: a target out of reach just straightens the limb.
 function limb(from, spec, bone, back) {
@@ -39,9 +41,9 @@ const mix = (a, b, k) => (Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : 
 const between = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key, mix(a[key], b[key] ?? a[key], k)]));
 
 /* Equipment. Each one gets the figure's joints and returns a drawing. */
-const line = (cls, ...pts) => `<path class="g-${cls}" d="M${pts.map(xy).join('L')}"/>`;
-const disc = (cls, [x, y], r) => `<circle class="g-${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"/>`;
-const move = ([x, y], dx, dy) => [x + dx, y + dy];
+export const line = (cls, ...pts) => `<path class="g-${cls}" d="M${pts.map(xy).join('L')}"/>`;
+export const disc = (cls, [x, y], r) => `<circle class="g-${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"/>`;
+export const move = ([x, y], dx, dy) => [x + dx, y + dy];
 const bar = (r = 14) => (c) => disc('plate', c.h, r) + disc('hub', c.h, 3);
 const hipBar = (c) => disc('plate', move(c.hip, 0, -14), 14) + disc('hub', move(c.hip, 0, -14), 3);
 const frontBar = (half = 72, plate = 13) => (c) => {
@@ -559,9 +561,8 @@ const G = {
 export const hasGuide = (id) => Object.hasOwn(G, id);
 export const guideText = (id) => ({ steps: G[id].s, watch: G[id].w, still: !!G[id].hold });
 
-// One frame. `at` runs from 0 (first pose) to the last pose's number.
-export function drawGuide(id, pos) {
-  const ex = G[id];
+// Where every joint is at one moment. `pos` runs from 0 (first pose) to the last pose's number.
+export function skeleton(ex, pos) {
   const i = Math.min(Math.floor(pos), Math.max(ex.p.length - 2, 0));
   const p = between(ex.p[i], ex.p[i + 1] || ex.p[i], pos - i);
   const front = ex.v === 'f';
@@ -573,25 +574,45 @@ export function drawGuide(id, pos) {
   const [armR, armL] = front ? [move(top, 17, 0), move(top, -17, 0)] : [top, move(top, -2, 0)];
   const leg = limb(hipR, p.l, LEG, p.t);
   const legFar = limb(hipL, p.L ?? (front ? mirror(p.l) : p.l), LEG, p.t);
-  const arm1 = limb(armR, p.a, ARM, p.t);
+  const arm = limb(armR, p.a, ARM, p.t);
   const armFar = limb(armL, p.A ?? (front ? mirror(p.a) : p.a), ARM, p.t);
-  const c = {
-    front, h: arm1.end, H: armFar.end, f: leg.end, F: legFar.end, k: leg.joint, K: legFar.joint,
-    hip: p.h, lowArm: arm1.low, lowLeg: leg.low, tilt: p.tilt, start: { hip: ex.p[0].h, t: ex.p[0].t }
-  };
-
   const foot = (l, side, toe = p.toe) => {
     const flat = l.end[1] > 160 ? 90 : l.low + 90;
     return at(l.end, front ? side * 55 : toe ?? flat, front ? 7 : 11);
   };
-  // Bell: a kettlebell for a head, shorts, gloves and shoes. He smiles, then tries hard on the hard part.
+  return { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe: foot(leg, 1), toeFar: foot(legFar, -1, p.Toe) };
+}
+
+const HEADS = {
+  // A kettlebell
+  bell: ['<path class="g-grip" d="M-9 -12Q-14 -27 0 -27Q14 -27 9 -12"/><path class="g-skull" d="M-11 13Q-17.5 8 -17.5 0A17.5 17.5 0 0 1 17.5 0Q17.5 8 11 13Z"/>', ''],
+  // Hair under the face, a headband over it
+  ace: ['<path class="g-hair" d="M-15 -8Q-13 -24 3 -22Q16 -20 16 -7Z"/><path class="g-hair" d="M-4 -20q-3 -6 4 -8q-1 4 6 5q4 1 3 5z"/><circle class="g-skull" cx="0" cy="0" r="16"/>',
+    '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/><path class="g-band" d="M-15.5 -9l-8.5 -3l2 5l-4.5 3l10.5 1z"/>']
+};
+
+// Bell coaches the gym lifts and Ace the ones that need no equipment
+const NO_GEAR = new Set(EXERCISES.filter((ex) => ex.equip === 'bw').map((ex) => ex.id));
+export const coachOf = (id) => (NO_GEAR.has(id) ? 'ace' : 'bell');
+
+// One frame
+export function drawGuide(id, pos) {
+  const ex = G[id];
+  const coach = coachOf(id);
+  const { p, front, top, head, headAngle, hipR, hipL, armR, armL, leg, legFar, arm, armFar, toe, toeFar } = skeleton(ex, pos);
+  const c = {
+    front, h: arm.end, H: armFar.end, f: leg.end, F: legFar.end, k: leg.joint, K: legFar.joint,
+    hip: p.h, lowArm: arm.low, lowLeg: leg.low, tilt: p.tilt, start: { hip: ex.p[0].h, t: ex.p[0].t }
+  };
   const part = (cls, from, l) => line(cls, from, l.joint, l.end);
   const legs = (from, l, tip, far = '') => part(`${far}leg`, from, l) + line(`${far}shorts`, from, mix(from, l.joint, 0.62)) + line(`${far}shoe`, l.end, tip);
-  const arms = (from, l, far = '') => part(`${far}arm`, from, l) + disc(`${far}glove`, l.end, 6);
+  const arms = (from, l, far = '') => part(`${far}arm`, from, l)
+    + (coach === 'ace' ? line(`${far}wrist`, mix(l.joint, l.end, 0.66), mix(l.joint, l.end, 0.78)) : '') + disc(`${far}hand`, l.end, coach === 'ace' ? 5.5 : 6);
   const waist = front ? [move(p.h, -11, 1), move(p.h, 11, 1)] : [p.h, mix(p.h, top, 0.12)];
   const body = (front
     ? `<path class="g-body" d="M${[move(top, -17, 0), move(top, 17, 0), move(p.h, 11, 0), move(p.h, -11, 0)].map(xy).join('L')}Z"/>`
     : line('back', p.h, top)) + line(front ? 'waist' : 'side-waist', ...waist);
+  // He smiles, then tries hard on the hard part
   const hard = ex.hold || Math.abs(pos - 1) < 0.24;
   const eyes = front || ex.face ? [-6, 6] : [-1, 8];
   const mouth = (eyes[0] + eyes[1]) / 2;
@@ -600,20 +621,21 @@ export function drawGuide(id, pos) {
     return (hard ? `<path class="g-face" d="M${x + out * 2.6} -4.6L${x - out * 1.8} -2L${x + out * 2.6} 0.6"/>` : `<circle class="g-eye" cx="${x}" cy="-2" r="2.1"/>`)
       + `<circle class="g-cheek" cx="${x + out * 3.2}" cy="4.6" r="2.1"/>`;
   }).join('') + (hard
-    ? `<rect class="g-eye" x="${mouth - 4.5}" y="5" width="9" height="4.6" rx="2.3"/><path class="g-sweat" d="M-24 -3q-4 6 0 7.5q4 -1.5 0 -7.5z"/>`
+    ? `<rect class="g-teeth" x="${mouth - 4.5}" y="5" width="9" height="4.6" rx="2.3"/><path class="g-sweat" d="M-24 -3q-4 6 0 7.5q4 -1.5 0 -7.5z"/>`
     : `<path class="g-face" d="M${mouth - 4.5} 5.5q4.5 5 9 0"/>`);
-  const bellHead = `<g class="g-head" transform="translate(${xy(head)}) rotate(${(180 - headAngle).toFixed(1)})"><path class="g-grip" d="M-9 -12Q-14 -27 0 -27Q14 -27 9 -12"/><path class="g-skull" d="M-11 13Q-17.5 8 -17.5 0A17.5 17.5 0 0 1 17.5 0Q17.5 8 11 13Z"/>${face}</g>`;
+  const [under, over] = HEADS[coach];
+  const headArt = `<g class="g-head" transform="translate(${xy(head)}) rotate(${(180 - headAngle).toFixed(1)})">${under}${face}${over}</g>`;
   const props = (list) => (list || []).map((draw) => draw(c)).join('');
 
   return props(ex.b)
-    + legs(hipL, legFar, foot(legFar, -1, p.Toe), front ? '' : 'far-') + (front ? '' : arms(armL, armFar, 'far-'))
-    + legs(hipR, leg, foot(leg, 1)) + body + (ex.over ? '' : bellHead)
+    + legs(hipL, legFar, toeFar, front ? '' : 'far-') + (front ? '' : arms(armL, armFar, 'far-'))
+    + legs(hipR, leg, toe) + body + (ex.over ? '' : headArt)
     + props(ex.f)
-    + (front ? arms(armL, armFar) : '') + arms(armR, arm1) + (ex.over ? bellHead : '');
+    + (front ? arms(armL, armFar) : '') + arms(armR, arm) + (ex.over ? headArt : '');
 }
 
 const viewBox = (up = 0) => `${-up / 2 - 8} ${-up - 8} ${216 + up} ${202 + up}`;
-export const guideSvg = (id, pos, label) => `<svg viewBox="${viewBox(G[id].up)}" role="img" aria-label="${label}">${G[id].view ? `<text class="g-view" x="100" y="184">${G[id].view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g>${drawGuide(id, pos)}</g></svg>`;
+export const guideSvg = (id, pos, label) => `<svg viewBox="${viewBox(G[id].up)}" role="img" aria-label="${label}">${G[id].view ? `<text class="g-view" x="100" y="184">${G[id].view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coachOf(id)}">${drawGuide(id, pos)}</g></svg>`;
 export const guideEnd = (id) => G[id].p.length - 1;
 
 // Where he is after `ms`: rest at each pose, ease between them, then come back the same way

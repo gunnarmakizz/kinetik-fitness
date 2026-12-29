@@ -1063,6 +1063,61 @@ test('every built-in exercise has a guide that stays in the picture', async ({ p
   expect(outside).toEqual([]);
 });
 
+test('Bell coaches the gym lifts and Ace the ones without equipment', async () => {
+  const { EXERCISES } = await import('../src/data.js');
+  const { coachOf, guideSvg } = await import('../src/guide.js');
+  for (const ex of EXERCISES) expect(coachOf(ex.id), ex.id).toBe(ex.equip === 'bw' ? 'ace' : 'bell');
+  expect(guideSvg('pushup', 0, '')).toContain('g-band');
+  expect(guideSvg('bench', 0, '')).toContain('g-grip');
+});
+
+test('Sunny gets a ray for each workout and hops after a new one', async ({ page, app }) => {
+  await app.signIn(person('sunny'));
+  const rays = page.locator('#sunny .g-s-ray');
+  const lit = page.locator('#sunny .g-s-lit');
+  await expect(rays).toHaveCount(4);
+  await expect(lit).toHaveCount(0);
+  await expect(page.locator('#sunny')).not.toHaveClass(/hop/);
+  await app.add('leg press');
+  await app.check();
+  await app.finish();
+  await page.click('#summary-dialog .btn-primary');
+  await expect(lit).toHaveCount(1);
+  await expect(page.locator('#sunny')).toHaveClass(/hop/);
+  // Opening the app again is not a new workout
+  await page.reload();
+  await expect(lit).toHaveCount(1);
+  await expect(page.locator('#sunny')).not.toHaveClass(/hop/);
+});
+
+test('Blaze shows up with Plus Ultra, and his flame grows with the streak', async ({ page, app }) => {
+  const { flameSize } = await import('../src/crew.js');
+  for (let d = 4; d < 30; d++) expect(flameSize(d + 1)).toBeGreaterThan(flameSize(d));
+  expect(flameSize(400)).toBe(flameSize(30));
+  const strong = (n) => page.evaluate((list) => localStorage.setItem('kinetik.checkIns.v1', JSON.stringify(Object.fromEntries(list.map((d) => [d, 'push'])))),
+    Array.from({ length: n }, (_, i) => daysAgo(i).toLocaleDateString('en-CA')));
+  await expect(page.locator('#tab-plusultra')).toBeHidden();
+  const flame = async (n) => {
+    await strong(n);
+    await page.reload();
+    await page.click('#tab-plusultra');
+    await expect(page.locator('#pu-streak-text')).toHaveText(`${n} Strong days and counting`);
+    const banner = await page.locator('.pu-hero').boundingBox();
+    const box = await page.locator('#pu-blaze .g-b-flame').boundingBox();
+    expect(box.y).toBeGreaterThan(banner.y);
+    return box.height;
+  };
+  const sizes = [await flame(4), await flame(8), await flame(30)];
+  expect(sizes[1]).toBeGreaterThan(sizes[0] * 1.15);
+  expect(sizes[2]).toBeGreaterThan(sizes[1] * 1.15);
+  // He goes all out when a finisher is done, then rests
+  for (let i = 0; i < 3; i++) await page.click('[data-pu-bonus="25"]');
+  await expect(page.locator('#pu-blaze .g-b-teeth')).toHaveCount(0);
+  await page.click('[data-pu-bonus="25"]');
+  await expect(page.locator('#pu-blaze .g-b-teeth')).toHaveCount(1);
+  await expect(page.locator('#pu-blaze .g-b-teeth')).toHaveCount(0);
+});
+
 for (const width of [320, 360, 390, 430]) {
   test(`every screen fits at ${width}px`, async ({ page, app }) => {
     await page.setViewportSize({ width, height: 740 });
