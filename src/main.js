@@ -1883,9 +1883,16 @@ function findFoods(text) {
       const key = String(m.label || '').toLowerCase();
       if (key && !mine.has(key)) mine.set(key, { name: String(m.label), serving: 'You logged this before', mine: true, calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat });
     });
-  const rank = (f) => searchRank(words, `${f.name} ${f.also || ''}`);
+  // Names that start or end with the typed word come first, so "rice" shows White rice before Crispy rice cereal
+  const rank = (f) => {
+    const r = searchRank(words, `${f.name} ${f.also || ''}`);
+    if (r < 0) return r;
+    const main = searchWords(f.name.split(',')[0]);
+    const same = (w) => w === words[0] || w === words[0].replace(/s$/, '') || w === `${words[0]}s`;
+    return same(main[0] || '') || same(main.at(-1) || '') ? 0 : r + 1;
+  };
   const top = (list, max) => list.map((f) => [rank(f), f]).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0]).slice(0, max).map(([, f]) => f);
-  return [...top([...mine.values()], 2), ...top(FOODS, 8)];
+  return [...top([...mine.values()], 2), ...top(FOODS, 40)];
 }
 
 let foodMatches = [];

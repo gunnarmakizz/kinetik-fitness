@@ -233,6 +233,26 @@ test('changing the weekly goal does not rewrite a streak', async ({ page, site }
   await expect(page.locator('#tab-plusultra')).toBeVisible();
 });
 
+test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
+  const { FOODS } = await import('../src/foods.js');
+  expect(FOODS.length).toBeGreaterThan(500);
+  expect(new Set(FOODS.map((f) => `${f.name}|${f.serving}`)).size).toBe(FOODS.length);
+  // Parentheses hold the serving in a logged name, and saved names stop at 80 letters
+  expect(FOODS.filter((f) => /[()]/.test(f.name + f.serving) || `${f.name} (0.5 × ${f.serving})`.length > 80).map((f) => f.name)).toEqual([]);
+  // Alcohol has calories of its own
+  const off = FOODS.filter((f) => !/beer|wine|vodka|hard |margarita/i.test(f.name) && Math.abs(4 * f.protein + 4 * f.carbs + 9 * f.fat - f.calories) > Math.max(25, f.calories * 0.25));
+  expect(off.map((f) => f.name)).toEqual([]);
+  await app.tab('food');
+  for (const [text, name] of [['rice', 'White rice'], ['mac n cheese', 'Macaroni and cheese'], ['pb&j', 'Peanut butter and jelly sandwich'], ['eggs', 'Egg'], ['ham', 'Ham, deli sliced'], ['tofu', 'Tofu, firm']]) {
+    await page.fill('#meal-label', text);
+    await expect(page.locator('.food-match strong').first()).toHaveText(name);
+  }
+  await page.fill('#meal-label', 'chicken nugget');
+  await page.locator('.food-match').first().click();
+  await expect(page.locator('#meal-cal')).toHaveValue('295');
+  await expect(page.locator('#serving-size')).toHaveText('6 nuggets');
+});
+
 test('food logged after midnight goes to the new day', async ({ page, app }) => {
   const uid = await app.signIn(person('night'));
   await app.tab('food');
