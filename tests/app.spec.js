@@ -749,7 +749,10 @@ for (const width of [320, 360, 390, 430]) {
       expect(problems, name).toEqual({ sideways: 0, out: [], small: [], cut: [] });
     };
     const close = () => page.keyboard.press('Escape');
+    // Open the app fresh, so everything above is there from the start
+    await page.reload();
     await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
+    await expect(page.locator('#today-rec-title')).toHaveText('My long upper body plan');
     await page.click('.rec-details summary');
     await check('today');
     await page.click('#open-cardio'); await check('cardio'); await close();

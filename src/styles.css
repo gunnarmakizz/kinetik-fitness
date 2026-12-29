@@ -469,7 +469,7 @@ h3, h4 { font-size: 0.92rem; font-weight: 650; }
 .stat-card:hover { border-color: var(--primary); }
 .rec-details summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; }
 .rec-details summary::-webkit-details-marker { display: none; }
-.rec-details summary::after { content: ""; width: 7px; height: 7px; margin-top: -3px; border: solid var(--muted-foreground); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rec-details summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 3px 0 1px; border: solid var(--muted-foreground); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .rec-details[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
 .day-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 64px; padding: 4px 12px; font-weight: 600; cursor: pointer; }
 .day-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
