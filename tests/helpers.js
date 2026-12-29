@@ -57,6 +57,8 @@ export const test = base.extend({
   app: async ({ page, site }, use) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // Google never answers here, so a sign-in window stays open until the test closes it
+    await page.route('https://apis.google.com/**', () => {});
     await page.goto(site.url);
     const app = {
       errors,

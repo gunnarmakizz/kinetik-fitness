@@ -570,6 +570,44 @@ test('Show me acts out the exercise and can be paused', async ({ page, app }) =>
   await expect(page.locator('#guide-pause')).toBeHidden();
 });
 
+test('a plan opens with every lift and its Show me, then starts', async ({ page, app }) => {
+  const uid = await app.signIn(person('openplan'));
+  await put('routines', { ownerId: uid, name: 'Mine <b>', equip: 'gym', items: [{ id: 'Sled push', sets: 1, reps: 8 }, { id: 'farmer_carry', sets: 3, reps: 40 }] });
+  await app.tab('plans');
+  // Tapping anywhere on the card opens it, not just the name
+  const card = page.locator('.plan-card', { hasText: 'Dumbbell Full Body' });
+  await expect(card.locator('.plan-list li').last()).toHaveText('+1 more');
+  await card.click({ position: { x: 60, y: 110 } });
+  await expect(page.locator('#plan-title')).toHaveText('Dumbbell Full Body');
+  await expect(page.locator('#plan-about')).toHaveText('Dumbbells · 6 exercises');
+  await expect(page.locator('#plan-lifts [data-guide]')).toHaveCount(6);
+  await expect(page.locator('#plan-edit')).toBeHidden();
+  await page.click('#plan-lifts [data-guide=goblet]');
+  await expect(page.locator('#guide-title')).toHaveText('Goblet Squat');
+  await page.click('#guide-dialog .btn-primary');
+  // Closing the guide goes back to the plan, and looking starts nothing
+  await expect(page.locator('#plan-dialog')).toBeVisible();
+  expect(await app.draft()).toBeFalsy();
+  await page.click('#plan-dialog .icon-close');
+  // Your own plan: own lifts have no guide, and it can be edited from here
+  await page.locator('.plan-card', { hasText: 'Mine <b>' }).locator('[data-open-plan]').click();
+  await expect(page.locator('#plan-title')).toHaveText('Mine <b>');
+  await expect(page.locator('#plan-lifts .muted')).toHaveText(['1 set of 8 reps', '3 sets of 40 steps']);
+  await expect(page.locator('#plan-lifts [data-guide]')).toHaveCount(1);
+  await page.click('#plan-edit');
+  await expect(page.locator('#routine-name-input')).toHaveValue('Mine <b>');
+  await page.click('#routine-dialog .icon-close');
+  await card.locator('[data-open-plan]').click();
+  await page.click('#plan-start');
+  await expect(page.locator('#workout-active')).toBeVisible();
+  expect((await app.draft()).exercises).toHaveLength(6);
+  // Starting another one from inside still asks first
+  await app.tab('plans');
+  await page.locator('[data-open-plan]').first().click();
+  await page.click('#plan-start');
+  await expect(page.locator('#replace-dialog')).toBeVisible();
+});
+
 test('new exercises are found by everyday names, and a typed-in twin is listed once', async ({ page, app }) => {
   await page.click('#own-workout-btn');
   const names = page.locator('#picker-list strong');
@@ -638,6 +676,8 @@ for (const width of [320, 360, 390, 430]) {
     await page.click('#open-cardio'); await check('cardio'); await close();
     await page.click('#settings-btn'); await check('settings'); await close();
     await app.tab('plans'); await check('plans');
+    await page.locator('[data-open-plan]').first().click(); await check('my plan'); await close();
+    await page.locator('.plan-card', { hasText: 'Legs, Glutes' }).locator('[data-open-plan]').click(); await check('open plan'); await close();
     await page.click('[data-edit-routine]'); await check('plan builder');
     await page.fill('#plan-search', 'press'); await check('plan search'); await close();
     await app.tab('food'); await check('food');

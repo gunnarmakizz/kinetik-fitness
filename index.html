@@ -486,6 +486,22 @@
     </div>
   </dialog>
 
+  <!-- One plan, with every lift -->
+  <dialog id="plan-dialog" class="sheet" closedby="any" aria-labelledby="plan-title">
+    <div class="dialog-head">
+      <div>
+        <h1 id="plan-title"></h1>
+        <p id="plan-about" class="muted"></p>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div id="plan-lifts" class="dialog-body item-list"></div>
+    <div class="sheet-foot stack-sm">
+      <button id="plan-start" type="button" class="btn btn-primary full">Start workout</button>
+      <button id="plan-edit" type="button" class="btn btn-ghost full">Edit plan</button>
+    </div>
+  </dialog>
+
   <!-- Show me: how to do one exercise -->
   <dialog id="guide-dialog" class="sheet" closedby="any" aria-labelledby="guide-title">
     <div class="dialog-head">

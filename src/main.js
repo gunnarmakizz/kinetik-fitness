@@ -1103,7 +1103,7 @@ function renderWorkout() {
       </div>
       ${last || guide ? `<div class="ex-sub">
         ${last ? `<p class="last-time tabular">Last time: ${fmtSets(last)}</p>` : ''}
-        ${guide ? `<button type="button" data-guide="${guide}" aria-label="Show me ${esc(ex.name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>` : ''}
+        ${guide ? guideButton(guide) : ''}
       </div>` : ''}
       <div class="set-grid set-head">
         <span style="text-align:center">Set</span>
@@ -1482,15 +1482,18 @@ document.getElementById('plate-bar-input').addEventListener('input', renderPlate
 
 // ============== PLANS ==============
 const EQUIP_LABELS = { gym: 'Gym', db: 'Dumbbells', bw: 'Bodyweight' };
+const planLifts = (r) => (Array.isArray(r.items) ? r.items : []);
 const planCard = (r) => `
   <div class="card plan-card">
     <div class="stack-sm">
       <div class="row-between">
-        <h4>${esc(r.name)}</h4>
+        <h4 class="grow"><button type="button" data-open-plan="${esc(r.id)}" aria-haspopup="dialog" class="plan-open">${esc(r.name)}</button></h4>
         <span class="badge">${EQUIP_LABELS[r.equip] || 'Gym'}</span>
+        <span class="chevron" aria-hidden="true">›</span>
       </div>
       <ul class="plan-list">
-        ${(Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${Number(it.sets) || 0}×${Number(it.reps) || 0}</span></li>`).join('')}
+        ${planLifts(r).slice(0, 5).map((it) => `<li><span>${esc(EX_MAP[it.id]?.name || it.id)}</span><span class="tabular">${Number(it.sets) || 0}×${Number(it.reps) || 0}</span></li>`).join('')}
+        ${planLifts(r).length > 5 ? `<li>+${planLifts(r).length - 5} more</li>` : ''}
       </ul>
     </div>
     <div class="row-between" style="border-top:1px solid var(--border);padding-top:10px">
@@ -1545,7 +1548,47 @@ function askToReplace(name, start) {
     if (replaceDlg.returnValue === 'keep') switchTab('workout');
   }, { once: true });
 }
+
+// A plan opens to show every lift, each with its "Show me"
+const planDlg = document.getElementById('plan-dialog');
+let openedPlan = null;
+function planTarget(it, name) {
+  const sets = Number(it.sets) || 0;
+  const unit = /\((seconds|steps)\)$/.exec(name)?.[1] || 'reps';
+  return `${sets} ${sets === 1 ? 'set' : 'sets'} of ${Number(it.reps) || 0} ${unit}`;
+}
+function openPlan(r) {
+  openedPlan = r;
+  const lifts = planLifts(r);
+  document.getElementById('plan-title').textContent = r.name;
+  document.getElementById('plan-about').textContent = `${EQUIP_LABELS[r.equip] || 'Gym'} · ${lifts.length} ${lifts.length === 1 ? 'exercise' : 'exercises'}`;
+  const list = document.getElementById('plan-lifts');
+  list.innerHTML = lifts.map((it) => {
+    const name = EX_MAP[it.id]?.name || String(it.id);
+    const guide = guideFor({ id: it.id, name });
+    return `<div><span class="grow"><strong>${esc(name)}</strong><span class="muted tabular">${planTarget(it, name)}</span></span>${guide ? guideButton(guide) : ''}</div>`;
+  }).join('');
+  document.getElementById('plan-edit').hidden = !r.isCustom;
+  planDlg.showModal();
+  list.scrollTop = 0;
+}
+document.getElementById('plan-start').addEventListener('click', () => {
+  const r = openedPlan;
+  planDlg.close();
+  beginWorkout(r.name, () => startSession(r));
+});
+document.getElementById('plan-edit').addEventListener('click', () => {
+  planDlg.close();
+  openPlanBuilder(openedPlan);
+});
+
 document.getElementById('plans-groups').addEventListener('click', async (e) => {
+  const oBtn = e.target.closest('[data-open-plan]');
+  if (oBtn) {
+    const r = getAllRoutines().find((x) => x.id === oBtn.dataset.openPlan);
+    if (r) openPlan(r);
+    return;
+  }
   const sBtn = e.target.closest('[data-start-routine]');
   if (sBtn) {
     const r = getAllRoutines().find((x) => x.id === sBtn.dataset.startRoutine);
@@ -2032,6 +2075,7 @@ const guideDlg = document.getElementById('guide-dialog');
 const guideArt = document.getElementById('guide-art');
 const guidePause = document.getElementById('guide-pause');
 const guideRun = { id: null, frame: 0, ms: 0, last: 0 };
+const guideButton = (id) => `<button type="button" data-guide="${id}" aria-label="Show me ${esc(EX_MAP[id].name)}" class="link-btn guide-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="3"/><path d="M5 10.500h14M12 10.500v5M12 15l-3.500 6M12 15l3.500 6"/></svg>Show me</button>`;
 // The built-in exercise with this id, or with the name someone typed themselves
 const guideFor = ({ id, name }) => (hasGuide(id) ? id : EXERCISES.find((ex) => ex.name.toLowerCase() === name.toLowerCase())?.id);
 function playGuide(on) {
