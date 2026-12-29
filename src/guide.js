@@ -13,6 +13,7 @@
 // flat: true when he lies on his shell, so it tucks in and his back rests on the floor.
 // loop: the last pose is the first one again, so he keeps walking. hop: how high he jumps between poses.
 // slide: 1 when his feet really do slide.
+// b, f, near: equipment behind him, in front of him, and in front of his arms too.
 // over: 1 when his arms go past his head, so they pass behind it.
 
 import { EXERCISES } from './data.js';
@@ -554,7 +555,7 @@ const G = {
   v_up: { over: 1, p: [{ h: [102, 166], t: 270, l: [94, 93], toe: 150, a: [266, 267] }, { h: [102, 164], t: 214, l: [142, 140], toe: 200, a: [112, 112] }],
     s: ['Lie flat with your arms stretched past your head.', 'Lift your legs and upper body together, reaching for your feet.', 'Lower both slowly.'],
     w: 'don’t throw yourself up. Bend your knees to make it easier.' },
-  wood_chop: { v: 'f', p: [{ ...FRONT, turn: 0.9, a: [130, 58, 1], A: [126, 59, -1] }, { ...FRONT, turn: -0.9, a: [76, 100, 1], A: [72, 102, -1] }], b: [post([184, 6], [184, 180])], f: [(c) => line('cable', [184, 14], c.h) + disc('hub', [184, 14], 3), handle],
+  wood_chop: { v: 'f', p: [{ ...FRONT, turn: 0.9, a: [130, 58, 1], A: [126, 59, -1] }, { ...FRONT, turn: -0.9, a: [76, 100, 1], A: [72, 102, -1] }], b: [post([184, 6], [184, 180])], f: [handle], near: [(c) => line('cable', [184, 14], at(c.h, angleOf(184 - c.h[0], 14 - c.h[1]), 6)) + disc('hub', [184, 14], 3)],
     s: ['Stand sideways to a high cable and hold the handle with both hands.', 'Pull it down across your body, turning your chest with it.', 'Let it go back slowly. Do both sides.'],
     w: 'turn your hips and chest together. Don’t just pull with your arms.' },
   high_knees: { p: [{ h: [95, 104], t: 178, l: [94, 4], L: [-2, -4], a: [-40, 40], A: [30, 130] }, { h: [95, 104], t: 178, l: [-2, -4], L: [94, 4], a: [30, 130], A: [-40, 40] }],
@@ -665,7 +666,7 @@ export function drawFigure(ex, coach, pos) {
     + legs(hipL, legFar, toeFar, front ? '' : 'far-') + (front ? '' : arms(armL, armFar, 'far-'))
     + legs(hipR, leg, toe) + body + (ex.over ? '' : headArt)
     + props(ex.f)
-    + (front ? arms(armL, armFar) : '') + arms(armR, arm) + (ex.over ? headArt : '');
+    + (front ? arms(armL, armFar) : '') + arms(armR, arm) + props(ex.near) + (ex.over ? headArt : '');
 }
 
 const viewBox = (up = 0) => `${-up / 2 - 8} ${-up - 8} ${216 + up} ${202 + up}`;
