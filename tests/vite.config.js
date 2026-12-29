@@ -8,6 +8,8 @@ export default {
     name: 'kinetik-emulators',
     enforce: 'pre',
     transform(code, id) {
+      // Lets a test set window.__crash to act out a rare crash inside the database library
+      if (id.includes('@firebase/firestore/dist/') && code.includes('(!!e, 49232)')) return code.replace('(!!e, 49232)', '(!!e && !window.__crash, 49232)');
       if (!id.endsWith('src/firebase.js')) return null;
       return `${code}
 import { connectAuthEmulator } from 'firebase/auth';

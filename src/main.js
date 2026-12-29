@@ -3,7 +3,6 @@ import {
   deleteDoc,
   getDocsFromServer,
   doc,
-  setDoc,
   onSnapshot,
   query,
   where,
@@ -23,6 +22,7 @@ import {
   onAuthStateChanged,
   normalizeLocalhostRedirect
 } from './firebase.js';
+import { UNSENT_KEY, saveDoc, removeDoc, sendUnsent, watchForCrash } from './store.js';
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
 import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
@@ -483,9 +483,9 @@ async function addEntry(col, data, savedMsg, canUndo = false) {
   let undone = false;
   const undo = canUndo ? () => {
     undone = true;
-    deleteDoc(ref).catch((err) => reportWriteError(err, OperationType.DELETE, col));
+    removeDoc(ref).catch((err) => reportWriteError(err, OperationType.DELETE, col));
   } : null;
-  const save = setDoc(ref, data);
+  const save = saveDoc(ref, data);
   if (await settlesInTime(save, LOG_WAIT_MS)) {
     tell(savedMsg, undo);
     return ref.id;
@@ -501,9 +501,9 @@ function removeEntry(col, item, msg) {
   removals++;
   const owner = accountId;
   const ref = doc(db, col, docId);
-  deleteDoc(ref).catch((err) => reportWriteError(err, OperationType.DELETE, `${col}/${docId}`));
+  removeDoc(ref).catch((err) => reportWriteError(err, OperationType.DELETE, `${col}/${docId}`));
   showToast(msg, () => {
-    if (accountId === owner) setDoc(ref, data).catch((err) => reportWriteError(err, OperationType.CREATE, `${col}/${docId}`));
+    if (accountId === owner) saveDoc(ref, data).catch((err) => reportWriteError(err, OperationType.CREATE, `${col}/${docId}`));
   });
 }
 
@@ -710,7 +710,38 @@ onAuthStateChanged(auth, (user) => {
   state.user = user;
   useAccount(user);
   document.getElementById('auth-btn').textContent = user ? 'Sign out' : 'Sign in';
-  if (user) startSync(user);
+  if (user) {
+    startSync(user);
+    sendUnsent(user.uid, (err, path) => reportWriteError(err, OperationType.WRITE, path));
+  }
+});
+
+// Saving stops working if the database library crashes, and only a restart brings it back.
+// Restart as soon as nothing is open or half typed, and come back to the same page.
+const REOPEN_KEY = 'kinetik.reopen';
+const RESTART_GAP_MS = 30000;
+let restartTimer = null;
+let saveWaiting = false;
+watchForCrash((waiting) => {
+  saveWaiting ||= waiting;
+  restartTimer ||= setInterval(() => {
+    const field = document.activeElement;
+    const typing = (field?.matches('input:not([type=date], [type=checkbox])') && field.value) || [...document.querySelectorAll('#meal-form input')].some((i) => i.value);
+    if (typing || goalsEdited || document.querySelector('dialog[open]')) return;
+    // With nothing waiting, leave a workout that is still going or an Undo alone
+    if (!saveWaiting && ((state.activeSession && !state.activeSession.finishedAt) || document.querySelector('#toast.show button'))) return;
+    // Without signal, only the copy of the app on this phone can open again
+    if (!navigator.onLine && !navigator.serviceWorker?.controller) return;
+    try {
+      if (Date.now() - (JSON.parse(sessionStorage.getItem(REOPEN_KEY))?.at || 0) < RESTART_GAP_MS) return;
+      const tab = document.querySelector('[id^="panel-"]:not([hidden])')?.id.replace('panel-', '');
+      sessionStorage.setItem(REOPEN_KEY, JSON.stringify({ at: Date.now(), tab, day: state.selectedDay }));
+    } catch {
+      return;
+    }
+    clearInterval(restartTimer);
+    location.reload();
+  }, 500);
 });
 
 document.getElementById('auth-btn').addEventListener('click', async () => {
@@ -749,10 +780,10 @@ function sendWeek() {
   // The first save needs the other settings too. The week goes on its own, so it can never hold them back.
   if (settingsOnServer === false) {
     settingsOnServer = true;
-    setDoc(ref, { ownerId: uid, ...currentSettings(), updatedAt }, { merge: true })
+    saveDoc(ref, { ownerId: uid, ...currentSettings(), updatedAt }, { merge: true })
       .catch((err) => { if (uid === accountId) settingsOnServer = false; logFirestoreError(err, OperationType.WRITE, `userSettings/${uid}`); });
   }
-  setDoc(ref, { ownerId: uid, week: text, updatedAt }, { merge: true }).then(() => {
+  saveDoc(ref, { ownerId: uid, week: text, updatedAt }, { merge: true }).then(() => {
     if (uid === accountId && JSON.stringify(state.week) === text) writePhone(keyFor(WEEK_PENDING_KEY), null);
   }, (err) => {
     // The week stays on this phone, and is offered again the next time the app opens
@@ -811,7 +842,7 @@ async function flushSettings() {
   pendingSettings = {};
   saveSettingsCopy();
   try {
-    await settlesInTime(setDoc(doc(db, 'userSettings', uid), { ownerId: uid, ...changes, updatedAt: new Date().toISOString() }, { merge: true }), LOG_WAIT_MS);
+    await settlesInTime(saveDoc(doc(db, 'userSettings', uid), { ownerId: uid, ...changes, updatedAt: new Date().toISOString() }, { merge: true }), LOG_WAIT_MS);
     return true;
   } catch (err) {
     if (uid === accountId) settingsOnServer = existed;
@@ -1671,7 +1702,7 @@ document.getElementById('discard-session-btn').addEventListener('click', (ev) =>
   saveActiveSession();
   // Finish was already tapped, so cancel the queued save too
   if (docId && auth.currentUser) {
-    deleteDoc(doc(db, 'workouts', docId)).catch((err) => reportWriteError(err, OperationType.DELETE, `workouts/${docId}`));
+    removeDoc(doc(db, 'workouts', docId)).catch((err) => reportWriteError(err, OperationType.DELETE, `workouts/${docId}`));
   }
   switchTab('today');
   showToast('Workout discarded');
@@ -1738,7 +1769,7 @@ async function finishSession() {
     const sent = JSON.stringify(session);
     const unchanged = () => state.activeSession === session && JSON.stringify(session) === sent;
 
-    const save = setDoc(doc(db, 'workouts', session.docId), {
+    const save = saveDoc(doc(db, 'workouts', session.docId), {
       ownerId: user.uid,
       name,
       date: session.finishedAt,
@@ -2233,7 +2264,7 @@ document.getElementById('routine-form').addEventListener('submit', async (e) => 
   try {
     const user = await requireAuthUser();
     if (plan) {
-      const save = setDoc(doc(db, 'routines', plan.docId), { ownerId: user.uid, ...data }, { merge: true });
+      const save = saveDoc(doc(db, 'routines', plan.docId), { ownerId: user.uid, ...data }, { merge: true });
       if (await settlesInTime(save, LOG_WAIT_MS)) showToast(`Saved ${name}`);
       else {
         showToast('Saved on this phone. Will sync later');
@@ -3053,7 +3084,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, SKIP_FOODS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, SKIP_FOODS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY, UNSENT_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');
@@ -3281,4 +3312,13 @@ function renderAll() {
   if (state.activeSession && boxes.dataset.unit !== state.unit) renderWorkout();
 }
 
+// Back from restarting after a crash: open the same page and day
+try {
+  const last = JSON.parse(sessionStorage.getItem(REOPEN_KEY));
+  if (last?.tab && Date.now() - last.at < 15000) {
+    sessionStorage.setItem(REOPEN_KEY, JSON.stringify({ at: last.at }));
+    if (/^\d{4}-\d\d-\d\d$/.test(last.day)) state.selectedDay = last.day;
+    if (document.getElementById(`panel-${last.tab}`)) switchTab(last.tab);
+  }
+} catch {}
 renderAll();
