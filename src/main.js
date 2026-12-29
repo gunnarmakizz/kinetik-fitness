@@ -28,7 +28,7 @@ import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { otisSvg, sayingFor, blazeSvg, drawBlaze, sproutSvg } from './crew.js';
 import { SKIPS, STARTER_FOODS, AFTER_FOODS, CARDIO_MUSCLES, afterFood, isLong, suits } from './after.js';
-import { OWN_SUPPLEMENT, factsFor, findSupplements, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
+import { OWN_SUPPLEMENT, factsFor, findSupplements, COMMON, cleanSupplement, isFood, sameName, readSupplements, mergeSupplements, packSupplements } from './supplements.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 import { PARTS, STRETCHES, partOf, everyStretch, stretchesFor, pickStretches, stretchSvg, stretchFrame, bodyMap, agoShade } from './recovery.js';
 
@@ -2577,8 +2577,14 @@ const suppSearch = document.getElementById('supp-search');
 function renderSuppPicks() {
   const { list } = loadSupplements();
   const left = findSupplements(suppSearch.value).filter(([id, s]) => !list.some((x) => x.id === id || sameName(x.name, s.name)));
-  document.getElementById('supp-picks').innerHTML = [...left, ['own', OWN_SUPPLEMENT]].map(([id, s]) =>
+  const rows = (items) => items.map(([id, s]) =>
     `<button type="button" data-supp-pick="${id}" class="food-match"><span><strong>${s.name}</strong><span class="muted">${s.about}</span></span><span class="muted" aria-hidden="true">›</span></button>`).join('');
+  const common = COMMON.map((id) => left.find((x) => x[0] === id)).filter(Boolean);
+  const byName = (items) => items.sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  const own = ['own', OWN_SUPPLEMENT];
+  document.getElementById('supp-picks').innerHTML = suppSearch.value.trim() ? rows([...byName(left), own])
+    : [['Most common', common], ['A to Z', [...byName(left.filter(([id]) => !COMMON.includes(id))), own]]]
+      .filter(([, items]) => items.length).map(([title, items]) => `<h2 class="supp-group">${title}</h2><div>${rows(items)}</div>`).join('');
 }
 suppSearch.addEventListener('input', renderSuppPicks);
 document.getElementById('supp-add').addEventListener('click', () => {

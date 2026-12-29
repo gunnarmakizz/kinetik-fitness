@@ -13,7 +13,9 @@ async function add(page, id, amount, food) {
 
 test('every supplement has clear facts, a warning and an official source', async () => {
   const all = Object.values(SUPPLEMENTS);
-  expect(all.length).toBeGreaterThanOrEqual(29);
+  expect(all.length).toBeGreaterThanOrEqual(68);
+  // What stores put on their shelves and in pre-workout mixes
+  for (const name of ['Pre-workout', 'Citrulline', 'Taurine', 'Tyrosine', 'Electrolytes', 'Glutamine', 'L-carnitine', 'CLA', 'Mass gainer', 'Fat burners', 'Biotin', 'CoQ10', 'Elderberry', 'Apple cider vinegar', 'Greens powder', 'Shilajit']) expect(all.map((s) => s.name)).toContain(name);
   for (const s of all) {
     expect(s.steps, s.name).toHaveLength(3);
     expect(s.watch.length, s.name).toBeGreaterThan(20);
@@ -21,7 +23,8 @@ test('every supplement has clear facts, a warning and an official source', async
     expect(s.hint, s.name).toMatch(/^(5 grams|1 (scoop|tablet|softgel|capsule|cup))$/);
     for (const [name, url] of [s.source, s.also].filter(Boolean)) {
       expect(name, s.name).toBeTruthy();
-      expect(url, s.name).toMatch(/^https:\/\/(www\.fda\.gov|ods\.od\.nih\.gov|www\.nccih\.nih\.gov|www\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|www\.scripps\.org|medlineplus\.gov)\//);
+      expect(url, s.name).not.toContain('/ency/');
+      expect(url, s.name).toMatch(/^https:\/\/(www\.fda\.gov|ods\.od\.nih\.gov|www\.nccih\.nih\.gov|www\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|pubmed\.ncbi\.nlm\.nih\.gov|www\.scripps\.org|medlineplus\.gov)\//);
     }
     // Sprout shares facts and never tells anyone to take something
     expect(`${s.lead} ${s.rest} ${s.steps.join(' ')}`, s.name).not.toMatch(/you should take|you need to take|we recommend|cures?\b|treats?\b/i);
@@ -30,10 +33,10 @@ test('every supplement has clear facts, a warning and an official source', async
 
 test('a name someone types finds the right facts, or none at all', async () => {
   const named = (name) => factsFor('own-1', name).name;
-  expect(['Long Jack', 'KSM-66 Ashwagandha 600 mg', 'whey isolate', 'BCAA powder', 'Testosterone booster', 'Metamucil'].map(named))
-    .toEqual(['Tongkat ali', 'Ashwagandha', 'Protein powder', 'BCAAs', 'Testosterone boosters', 'Fiber powder']);
+  expect(['Long Jack', 'KSM-66 Ashwagandha 600 mg', 'whey isolate', 'BCAA powder', 'Testosterone booster', 'Metamucil', 'Glucosamine Chondroitin MSM', 'C4 Pre-Workout', 'Lion’s Mane', 'Vitamin K2', 'Beet root powder'].map(named))
+    .toEqual(['Tongkat ali', 'Ashwagandha', 'Protein powder', 'BCAAs', 'Testosterone boosters', 'Fiber powder', 'Glucosamine & chondroitin', 'Pre-workout', 'Lion’s mane', 'Vitamin K', 'Beetroot']);
   // Not sure means no facts: unknown, mixed, or the opposite of the word
-  for (const name of ['Rhodiola', 'Zinc and magnesium', 'Caffeine free tea', 'Zincovia', '']) expect(factsFor('own-1', name), name).toBe(OWN_SUPPLEMENT);
+  for (const name of ['Fadogia', 'Zinc and magnesium', 'Caffeine free tea', 'Zincovia', '']) expect(factsFor('own-1', name), name).toBe(OWN_SUPPLEMENT);
   expect(findSupplements('test').map(([, s]) => s.name)).toEqual(expect.arrayContaining(['Testosterone boosters', 'Tongkat ali', 'DHEA']));
   expect(findSupplements('d3').map(([id]) => id)).toEqual(['vitamin_d']);
   expect(findSupplements('')).toHaveLength(Object.keys(SUPPLEMENTS).length);
@@ -42,6 +45,12 @@ test('a name someone types finds the right facts, or none at all', async () => {
 test('search finds a supplement, and one we do not have keeps the typed name', async ({ page, app }) => {
   await app.tab('food');
   await page.click('#supp-add');
+  // The most common ones first, then everything else by name
+  await expect(page.locator('#supp-picks h2')).toHaveText(['Most common', 'A to Z']);
+  const names = await page.locator('[data-supp-pick] strong').allTextContents();
+  const rest = names.slice(names.indexOf('Apple cider vinegar'), -1);
+  expect(rest.length).toBeGreaterThan(50);
+  expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
   await page.fill('#supp-search', 'long jack');
   await expect(page.locator('[data-supp-pick]')).toHaveCount(2);
   await page.click('[data-supp-pick=tongkat_ali]');
@@ -57,12 +66,12 @@ test('search finds a supplement, and one we do not have keeps the typed name', a
   await page.click('#supp-dialog .icon-close');
   await page.click('#supp-add');
   await expect(page.locator('#supp-search')).toHaveValue('');
-  await page.fill('#supp-search', 'Rhodiola');
+  await page.fill('#supp-search', 'Fadogia');
   await expect(page.locator('[data-supp-pick]')).toHaveCount(1);
   await page.click('[data-supp-pick=own]');
-  await expect(page.locator('#supp-name')).toHaveValue('Rhodiola');
+  await expect(page.locator('#supp-name')).toHaveValue('Fadogia');
   await page.click('#supp-save');
-  await expect(page.locator('#supp-list')).toContainText('Rhodiola');
+  await expect(page.locator('#supp-list')).toContainText('Fadogia');
 });
 
 test('one added by hand before it had a card now shows its facts', async ({ page, app }) => {

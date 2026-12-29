@@ -1,6 +1,6 @@
 // What fits after a workout: one food and three stretches.
-// Protein helps muscles grow and repair, and carbs matter most after more than 90 minutes of exercise.
-// Both are from MedlinePlus: https://medlineplus.gov/ency/article/002458.htm
+// Protein after training helps build muscle: https://pmc.ncbi.nlm.nih.gov/articles/PMC5477153/
+// Long, hard sessions use up the most stored carbs: https://pmc.ncbi.nlm.nih.gov/articles/PMC5596471/
 export const SKIPS = [
   { id: 'red', name: 'Red meat', words: /beef|steak|burger|lamb|mutton|gyro|veal|venison|bison|goat(?! cheese)|brisket|meatball|meatloaf|\bmeat\b|^chili\b|sirloin|ribeye|jerky|pastrami|sloppy joe|bolognese|stroganoff|shepherd|hot dog|corn dog|pot roast/ },
   { id: 'pork', name: 'Pork', words: /pork|bacon|\bham\b|sausage|pepperoni|salami|prosciutto|chorizo|bratwurst|carnitas|bologna|hot dog|corn dog|spare ?ribs|\bribs\b|dumpling|egg roll|jambalaya|gumbo/ },
