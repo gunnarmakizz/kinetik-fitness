@@ -1064,6 +1064,36 @@ test('every built-in exercise has a guide that stays in the picture', async ({ p
   expect(outside).toEqual([]);
 });
 
+test('figures move like people: nothing under the floor, no skating feet, real jumps and turns', async ({ page, app }) => {
+  const { EXERCISES } = await import('../src/data.js');
+  const { guideEnd, guideSvg, guidePose } = await import('../src/guide.js');
+  const frames = EXERCISES.flatMap(({ id }) => Array.from({ length: guideEnd(id) * 10 + 1 }, (_, i) => [`${id} ${i / 10}`, guideSvg(id, i / 10, id)])).filter(([, svg]) => !svg.includes('g-view'));
+  const sunk = await page.evaluate((list) => {
+    const host = document.getElementById('guide-art');
+    document.getElementById('guide-dialog').show();
+    return list.filter(([, svg]) => {
+      host.innerHTML = svg;
+      const box = host.querySelector('svg').getBoundingClientRect();
+      const [, top, , height] = host.querySelector('svg').getAttribute('viewBox').split(' ').map(Number);
+      return host.querySelector('.g-head').getBoundingClientRect().bottom > box.top + (186.5 - top) * box.height / height;
+    }).map(([name]) => name);
+  }, frames);
+  expect(sunk, 'heads').toEqual([]);
+  // A foot that steps lifts off the floor, and the other one stays where it is
+  for (const [id, steps, stays] of [['lunge', 'leg', 'legFar'], ['db_lunge', 'leg', 'legFar'], ['reverse_lunge', 'legFar', 'leg'], ['lateral_lunge', 'leg', 'legFar']]) {
+    const [from, half, to] = [0, 0.5, 1].map((pos) => guidePose(id, pos));
+    expect(Math.abs(from[stays].end[0] - to[stays].end[0]), `${id} plants a foot`).toBeLessThan(1);
+    expect(half[steps].end[1], `${id} lifts a foot`).toBeLessThan(Math.min(from[steps].end[1], to[steps].end[1]) - 3);
+  }
+  // Over the edge of the box, not through it
+  for (let i = 0; i <= 20; i++) { const [x, y] = guidePose('step_up', i / 20).legFar.end; if (x > 94) expect(y, `step up ${i / 20}`).toBeLessThan(153); }
+  expect(guidePose('jumping_jack', 0.5).leg.end[1]).toBeLessThan(guidePose('jumping_jack', 0).leg.end[1] - 6);
+  // While walking one foot is always on the floor, and the other swings past it in the air
+  for (let i = 0; i <= 20; i++) { const s = guidePose('farmer_carry', i / 10); expect(Math.max(s.leg.end[1], s.legFar.end[1])).toBeGreaterThan(173); }
+  for (const id of ['pullup', 'chinup', 'dead_hang', 'hanging_leg']) expect(guidePose(id, 0).leg.end[1], `${id} hangs`).toBeLessThan(168);
+  for (const id of ['russian_twist', 'wood_chop']) expect(Math.sign(guidePose(id, 0).p.turn), `${id} turns`).toBe(-Math.sign(guidePose(id, 1).p.turn));
+});
+
 test('Bell coaches the gym lifts and Ace the ones without equipment', async () => {
   const { EXERCISES } = await import('../src/data.js');
   const { coachOf, guideSvg } = await import('../src/guide.js');

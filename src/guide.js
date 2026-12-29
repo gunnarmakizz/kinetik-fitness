@@ -11,6 +11,8 @@
 // up: extra room above him. view: words under the picture. face: 1 when his body is sideways but he looks at us.
 // arch: how far his back rounds. turn: -1 to 1 when he turns his chest and face to one side.
 // flat: true when he lies on his shell, so it tucks in and his back rests on the floor.
+// loop: the last pose is the first one again, so he keeps walking. hop: how high he jumps between poses.
+// slide: 1 when his feet really do slide.
 // over: 1 when his arms go past his head, so they pass behind it.
 
 import { EXERCISES } from './data.js';
@@ -134,7 +136,7 @@ const G = {
   db_ohp: { v: 'f', p: two(FRONT_SIT, [134, 72, -1], [122, 32, -1]), b: [frontSeat], f: [bells(90)],
     s: ['Sit tall and hold the weights beside your shoulders.', 'Press them up until your arms are straight.', 'Lower them slowly back to your shoulders.'],
     w: 'don’t arch your lower back. Keep your belly tight.' },
-  pike_pushup: { p: [{ h: [92, 112], t: 55, l: [56, 171, 1], toe: 35, a: [152, 174, 1] }, { h: [100, 117], t: 45, l: [56, 171, 1], toe: 35, a: [152, 174, 1] }],
+  pike_pushup: { p: [{ h: [92, 112], t: 55, n: 55, l: [56, 171, 1], toe: 35, a: [152, 174, 1] }, { h: [100, 117], t: 45, n: 62, l: [56, 171, 1], toe: 35, a: [152, 174, 1] }],
     s: ['Start in a push-up, then walk your feet in and lift your hips high.', 'Bend your elbows and lower your head toward the floor.', 'Push back up until your arms are straight.'],
     w: 'keep your hips high. If they drop, it becomes a normal push-up.' },
   lat_raise: { v: 'f', p: two(FRONT, [8, 10], [86, 84]), f: [bells(90)],
@@ -166,7 +168,7 @@ const G = {
   db_row: { p: [{ h: [75, 112], t: 101, l: [80, 176, 1], L: [60, 176, 1], a: [116, 152, -1], A: [130, 146, -1] }, { h: [75, 112], t: 101, l: [80, 176, 1], L: [60, 176, 1], a: [92, 117, -1], A: [130, 146, -1] }], b: [seat(106, 176, 152)], f: [bells(90)],
     s: ['Put one hand on a bench and keep your back flat.', 'Pull the weight up to your hip.', 'Lower it slowly until your arm is straight. Do both sides.'],
     w: 'don’t twist your body to lift the weight.' },
-  pullup: { v: 'f', up: 22, p: [{ h: [100, 106], t: 180, l: [4, -6], a: [134, 13, -1] }, { h: [100, 67], t: 180, l: [4, -6], a: [134, 13, -1] }], b: [post([30, 13], [170, 13])],
+  pullup: { v: 'f', up: 32, p: [{ h: [100, 95], t: 180, l: [4, -6], a: [134, 2, -1] }, { h: [100, 56], t: 180, l: [4, -6], a: [134, 2, -1] }], b: [post([30, 2], [170, 2])],
     s: ['Hang from the bar with your palms facing away.', 'Pull your elbows down until your chin is over the bar.', 'Lower yourself slowly until your arms are straight.'],
     w: 'don’t kick or swing. Too hard? Use a band or the assist machine.' },
   lat_pull: { v: 'f', p: two(FRONT_SIT, [138, 37, -1], [136, 74, -1]), b: [frontSeat, (c) => line('cable', [100, 6], [100, c.h[1]])], f: [frontBar(46, 0)],
@@ -184,7 +186,7 @@ const G = {
   tbar_row: { p: two(BENT, [114, 143, -1], [96, 118, -1]), f: [(c) => { const end = mix([22, 176], c.h, 1.12); return line('bar', [22, 176], end) + disc('plate', end, 13); }],
     s: ['Stand over the bar, bend at your hips and keep your back flat.', 'Pull the handle to your chest, elbows going back.', 'Lower it slowly until your arms are straight.'],
     w: 'don’t round your back. Use less weight if it does.' },
-  chinup: { v: 'f', up: 22, p: [{ h: [100, 106], t: 180, l: [4, -6], a: [126, 13, -1] }, { h: [100, 67], t: 180, l: [4, -6], a: [126, 13, -1] }], b: [post([30, 13], [170, 13])],
+  chinup: { v: 'f', up: 32, p: [{ h: [100, 95], t: 180, l: [4, -6], a: [126, 2, -1] }, { h: [100, 56], t: 180, l: [4, -6], a: [126, 2, -1] }], b: [post([30, 2], [170, 2])],
     s: ['Hang from the bar with your palms facing you.', 'Pull up until your chin is over the bar.', 'Lower yourself slowly until your arms are straight.'],
     w: 'don’t cut it short. Go all the way down each time.' },
   inverted_row: { p: [{ h: [101, 157], t: 258, l: [168, 172, 1], toe: 170, a: [64, 100, -1] }, { h: [108, 139], t: 241, l: [168, 172, 1], toe: 170, a: [64, 100, -1] }], b: [post([64, 40], [64, 180])], f: [(c) => disc('hub', c.h, 5)],
@@ -222,7 +224,7 @@ const G = {
   leg_extension: { p: [{ h: [72, 128], t: 192, l: [90, 5], a: [80, 134, -1] }, { h: [72, 128], t: 192, l: [90, 84], a: [80, 134, -1] }], b: [seat(54, 100, 145), pad(6, false)], f: [roller],
     s: ['Sit with your knees at the edge of the seat and the pad on your shins.', 'Straighten your legs.', 'Pause, then lower slowly.'],
     w: 'don’t kick the weight up. Go slow and use less.' },
-  lunge: { p: [{ h: [80, 107], t: 180, l: [82, 176, 1], L: [76, 176, 1], a: [2, 4] }, { h: [96, 136], t: 178, l: [128, 176, 1], L: [48, 168, 1], a: [2, 4] }],
+  lunge: { p: [{ h: [54, 107], t: 180, l: [55, 176, 1], L: [48, 176, 1], a: [2, 4] }, { h: [96, 136], t: 178, l: [128, 176, 1], L: [48, 168, 1], a: [2, 4] }],
     s: ['Stand tall, then take a big step forward.', 'Lower until your back knee almost touches the floor.', 'Push through your front foot and step into the next one.'],
     w: 'don’t take tiny steps. Your front heel should stay down.' },
   step_up: { p: [{ h: [84, 110], t: 170, l: [122, 152, 1], L: [80, 176, 1], a: [2, 6] }, { h: [120, 84], t: 180, l: [122, 152, 1], L: [114, 152, 1], a: [2, 6] }], b: [solid(100, 170, 157)],
@@ -307,7 +309,7 @@ const G = {
   plank: { hold: 1, p: [{ h: [92, 153], t: 100, l: [22, 167, 1], toe: 0, a: [0, 90] }],
     s: ['Rest on your lower arms with your elbows under your shoulders.', 'Make one straight line from head to heels and hold still.', 'Type the seconds you held in the Reps box.'],
     w: 'don’t let your hips sag or hold your breath.' },
-  hanging_leg: { over: 1, p: [{ h: [95, 108], t: 180, l: [2, -6], a: [180, 180] }, { h: [97, 108], t: 184, l: [108, 8], a: [178, 180] }], b: [(c) => line('frame', [95, 14], [95, 4]) + disc('hub', [95, 14], 5)],
+  hanging_leg: { over: 1, up: 10, p: [{ h: [95, 97], t: 180, l: [2, -6], a: [180, 180] }, { h: [97, 97], t: 184, l: [108, 8], a: [178, 180] }], b: [(c) => line('frame', [95, 3], [95, -7]) + disc('hub', [95, 3], 5)],
     s: ['Hang from the bar with straight arms.', 'Lift your knees up toward your chest.', 'Lower them slowly without swinging.'],
     w: 'don’t swing. Stop fully at the bottom before the next rep.' },
   crunch: { p: [arm(FLOOR, [2, -17, -1, 1]), arm({ ...FLOOR, t: 246 }, [2, -17, -1, 1])],
@@ -319,7 +321,7 @@ const G = {
   cable_crunch: { p: [{ h: [82, 138], t: 168, l: [10, -90], toe: -90, a: [10, -16, -1, 1] }, { h: [80, 138], t: 112, l: [6, -90], toe: -90, a: [10, -16, -1, 1] }], b: [cable(160, 12)],
     s: ['Kneel under the cable and hold the rope beside your head.', 'Curl your chest down toward your knees.', 'Come back up slowly.'],
     w: 'don’t sit back on your heels. Your hips stay still.' },
-  russian_twist: { v: 'f', p: [{ h: [100, 137], t: 180, len: 40, l: [76, -36], a: [126, 127, 1], A: [120, 131, -1] }, { h: [100, 137], t: 180, len: 40, l: [76, -36], a: [80, 131, 1], A: [74, 127, -1] }], f: [(c) => disc('plate', mix(c.h, c.H, 0.5), 9)],
+  russian_twist: { v: 'f', p: [{ h: [100, 137], t: 180, turn: 0.9, len: 40, l: [76, -36], a: [126, 127, 1], A: [120, 131, -1] }, { h: [100, 137], t: 180, turn: -0.9, len: 40, l: [76, -36], a: [80, 131, 1], A: [74, 127, -1] }], f: [(c) => disc('plate', mix(c.h, c.H, 0.5), 9)],
     s: ['Sit with your knees bent and lean back a little.', 'Turn your chest and hands to one side.', 'Turn to the other side. Left and right is one rep.'],
     w: 'don’t round your back. Turn your chest, not only your arms.' },
   leg_raise: { p: [{ h: [98, 166], t: 270, l: [90, 90], a: [88, 90] }, { h: [98, 166], t: 270, l: [172, 176], a: [88, 90] }],
@@ -331,7 +333,7 @@ const G = {
   burpee: { over: 1, p: [{ h: [95, 100], t: 180, l: [95, 168, 1], toe: 40, a: [100, 7, -1] }, { h: [78, 146], t: 122, l: [96, 176, 1], toe: 90, a: [126, 172, -1] }, { ...PLANK, a: [134, 178, -1] }],
     s: ['Squat down and put your hands on the floor.', 'Jump or step your feet back into a push-up position.', 'Jump your feet in, stand up and jump with your arms up.'],
     w: 'don’t rush it. Step your feet instead of jumping to make it easier.' },
-  farmer_carry: { p: [{ h: [95, 109], t: 180, l: [24, 8], L: [-16, -36], a: [3, 3] }, { h: [95, 109], t: 180, l: [-16, -36], L: [24, 8], a: [3, 3] }], f: [bells(90)],
+  farmer_carry: { loop: 1, p: [{ h: [95, 109], t: 180, l: [112, 176, 1], L: [76, 175, 1], a: [3, 3] }, { h: [95, 109], t: 180, l: [78, 175, 1], L: [110, 176, 1], a: [3, 3] }, { h: [95, 109], t: 180, l: [112, 176, 1], L: [76, 175, 1], a: [3, 3] }], f: [bells(90)],
     s: ['Pick up a heavy weight in each hand and stand tall.', 'Walk with short, steady steps.', 'Type the steps you walked in the Reps box.'],
     w: 'don’t lean or shrug. Keep your shoulders down and your belly tight.' },
 
@@ -419,7 +421,7 @@ const G = {
   bird_dog: { p: [{ h: [93, 136], t: 99, l: [0, -90], L: [-86, -88], toe: -90, a: [96, 98], A: [2, 4] }, { h: [93, 136], t: 99, l: [0, -90], L: [0, -90], toe: -90, a: [2, 4], A: [2, 4] }, { h: [93, 136], t: 99, l: [-86, -88], L: [0, -90], toe: -90, a: [2, 4], A: [96, 98] }],
     s: ['Start on your hands and knees with a flat back.', 'Reach one arm forward and the opposite leg back.', 'Bring them in and switch. Left and right is one rep.'],
     w: 'don’t arch your back or lift your leg higher than your body.' },
-  jumping_jack: { v: 'f', up: 6, p: [{ h: [100, 105], t: 180, l: [4, 1], a: [8, 6] }, { h: [100, 108], t: 180, l: [24, 22], a: [148, 162] }],
+  jumping_jack: { v: 'f', up: 6, hop: 13, p: [{ h: [100, 105], t: 180, l: [4, 1], a: [8, 6] }, { h: [100, 108], t: 180, l: [24, 22], a: [148, 162] }],
     s: ['Stand tall with your arms by your sides.', 'Jump your feet apart and swing your arms overhead.', 'Jump back to where you started.'],
     w: 'land softly on bent knees. To make it easier, step instead of jump.' },
 
@@ -460,7 +462,7 @@ const G = {
   renegade_row: { p: [{ ...PLANK, a: [138, 173, -1], A: [134, 173, -1] }, { ...PLANK, a: [114, 144, -1], A: [134, 173, -1] }], b: [(c) => bell(c.H, 90)], f: [(c) => bell(c.h, 90)],
     s: ['Start at the top of a push-up, holding weights that won’t roll.', 'Pull one weight up to your hip while the other arm holds you.', 'Lower it slowly, then do the other side.'],
     w: 'don’t twist your hips. Set your feet wide and go light.' },
-  dead_hang: { v: 'f', up: 22, hold: 1, p: [{ h: [100, 106], t: 180, l: [4, -6], a: [126, 13, -1] }], b: [post([30, 13], [170, 13])],
+  dead_hang: { v: 'f', up: 32, hold: 1, p: [{ h: [100, 95], t: 180, l: [4, -6], a: [126, 2, -1] }], b: [post([30, 2], [170, 2])],
     s: ['Hold a bar with your hands about shoulder width apart.', 'Hang with straight arms and breathe normally.', 'Step down before your grip gives out. Write the seconds under Reps.'],
     w: 'use a box to get on and off. Don’t jump up or drop down.' },
 
@@ -468,7 +470,7 @@ const G = {
   chair_squat: { p: [arm({ ...STAND, l: [98, 176, 1], L: [91, 176, 1] }, [6, 12]), arm({ h: [64, 134], t: 163, l: [98, 176, 1], L: [91, 176, 1] }, [84, 88])], b: [seat(44, 82, 150), () => line('pad', [42, 150], [38, 100])],
     s: ['Stand in front of a sturdy chair, feet shoulder width apart.', 'Reach forward and sit down slowly until you touch the seat.', 'Push through your whole foot to stand up.'],
     w: 'don’t drop onto the chair. Put it against a wall so it can’t slide.' },
-  db_lunge: { p: [{ h: [80, 107], t: 180, l: [82, 176, 1], L: [76, 176, 1], a: [2, 4] }, { h: [96, 136], t: 178, l: [128, 176, 1], L: [48, 168, 1], a: [2, 4] }], f: [bells(90)],
+  db_lunge: { p: [{ h: [54, 107], t: 180, l: [55, 176, 1], L: [48, 176, 1], a: [2, 4] }, { h: [96, 136], t: 178, l: [128, 176, 1], L: [48, 168, 1], a: [2, 4] }], f: [bells(90)],
     s: ['Stand tall with a weight in each hand.', 'Take a long step forward and lower your back knee toward the floor.', 'Push through your front foot to step back. Do both sides.'],
     w: 'don’t let your front knee fall inward. Keep your chest up.' },
   sumo_squat: { v: 'f', p: [{ h: [100, 115], t: 180, l: [140, 176, 1], a: [104, 118, 1] }, { h: [100, 140], t: 180, l: [140, 176, 1], a: [104, 144, 1] }], f: [(c) => bell(move(mix(c.h, c.H, 0.5), 0, 9), 0)],
@@ -492,7 +494,7 @@ const G = {
   db_deadlift: { p: [{ h: [66, 138], t: 122, l: [92, 176, 1], L: [87, 176, 1], a: [101, 163, -1] }, { h: [92, 107], t: 180, l: [92, 176, 1], L: [87, 176, 1], a: [98, 112, -1] }], f: [endOn],
     s: ['Hold the weights in front of your legs, feet hip width apart.', 'Bend your hips and knees to lower them, back flat.', 'Push the floor away and stand up tall.'],
     w: 'don’t round your back. Only go as low as you can keep it flat.' },
-  sliding_curl: { p: [{ h: [92, 158], t: 282, n: 270, l: [160, 173, 1], toe: 150, a: [80, 88] }, { h: [84, 142], t: 300, n: 270, l: [126, 173, 1], toe: 150, a: [70, 88] }], f: [(c) => line('pad', move(c.f, -9, 8), move(c.f, 9, 8))],
+  sliding_curl: { slide: 1, p: [{ h: [92, 158], t: 282, n: 270, l: [160, 173, 1], toe: 150, a: [80, 88] }, { h: [84, 142], t: 300, n: 270, l: [126, 173, 1], toe: 150, a: [70, 88] }], f: [(c) => line('pad', move(c.f, -9, 8), move(c.f, 9, 8))],
     s: ['Lie down with your heels on a towel or sliders on a smooth floor.', 'Lift your hips and pull your heels toward you.', 'Slide your legs out slowly, hips off the floor.'],
     w: 'too hard? Only do the slow slide out, then rest your hips and start again.' },
   nordic_curl: { p: [{ h: [70, 138], t: 180, l: [0, -90], toe: -90, a: [14, 14, -1, 1] }, { h: [96, 150], t: 132, l: [-48, -90], toe: -90, a: [20, 8, -1, 1] }], b: [() => line('frame', [38, 158], [20, 158], [20, 180])], f: [() => disc('pad-end', [38, 161], 7)],
@@ -552,7 +554,7 @@ const G = {
   v_up: { over: 1, p: [{ h: [102, 166], t: 270, l: [94, 93], toe: 150, a: [266, 267] }, { h: [102, 164], t: 214, l: [142, 140], toe: 200, a: [112, 112] }],
     s: ['Lie flat with your arms stretched past your head.', 'Lift your legs and upper body together, reaching for your feet.', 'Lower both slowly.'],
     w: 'don’t throw yourself up. Bend your knees to make it easier.' },
-  wood_chop: { v: 'f', p: [{ ...FRONT, a: [130, 58, 1], A: [126, 59, -1] }, { ...FRONT, a: [80, 90, 1], A: [76, 92, -1] }], b: [cable(184, 14)], f: [handle],
+  wood_chop: { v: 'f', p: [{ ...FRONT, turn: 0.9, a: [130, 58, 1], A: [126, 59, -1] }, { ...FRONT, turn: -0.9, a: [76, 100, 1], A: [72, 102, -1] }], b: [post([184, 6], [184, 180])], f: [(c) => line('cable', [184, 14], c.h) + disc('hub', [184, 14], 3), handle],
     s: ['Stand sideways to a high cable and hold the handle with both hands.', 'Pull it down across your body, turning your chest with it.', 'Let it go back slowly. Do both sides.'],
     w: 'turn your hips and chest together. Don’t just pull with your arms.' },
   high_knees: { p: [{ h: [95, 104], t: 178, l: [94, 4], L: [-2, -4], a: [-40, 40], A: [30, 130] }, { h: [95, 104], t: 178, l: [-2, -4], L: [94, 4], a: [30, 130], A: [-40, 40] }],
@@ -566,7 +568,19 @@ export const guideText = (id) => ({ steps: G[id].s, watch: G[id].w, still: !!G[i
 // Where every joint is at one moment. `pos` runs from 0 (first pose) to the last pose's number.
 export function skeleton(ex, pos) {
   const i = Math.min(Math.floor(pos), Math.max(ex.p.length - 2, 0));
-  const p = between(ex.p[i], ex.p[i + 1] || ex.p[i], pos - i);
+  const next = ex.p[i + 1] || ex.p[i];
+  const p = between(ex.p[i], next, pos - i);
+  const up = Math.sin(Math.PI * (pos - i));
+  // A foot that steps goes up and over instead of sliding. When walking, only the one going forward lifts.
+  for (const k of ex.slide ? [] : ['l', 'L']) {
+    const [a, b] = [ex.p[i][k], next[k]];
+    if (!a || !b || a.length === 2 || a.length === 4) continue;
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    if (a[1] < 165 || Math.abs(dy) > 30 || (ex.loop ? dx : Math.abs(dx)) < 20) continue;
+    const lift = (9 + Math.abs(dy) * 0.4) * up;
+    p[k] = p[k].map((v, n) => (n === 1 || n === 4 ? v - lift : v));
+  }
+  if (ex.hop) p.h = move(p.h, 0, -ex.hop * up);
   const front = ex.v === 'f';
   const top = at(p.h, p.t, p.len ?? BACK);
   const headAngle = p.n ?? p.t;
@@ -593,8 +607,10 @@ export const HEADS = {
   otis: [`<path class="g-beard" d="M-9 11Q-8 24 1 29Q0 25 4 24Q9 20 9 11Z"/><circle class="g-skull" cx="0" cy="0" r="16"/>${[[-7, -11.5, 2.2], [0, -13.5, 1.8], [6.5, -11.5, 1.6]].map(([x, y, r]) => disc('spot', [x, y], r)).join('')}`, ''],
   // Hair under the face, a headband over it
   ace: ['<path class="g-hair" d="M-15 -8Q-13 -24 3 -22Q16 -20 16 -7Z"/><path class="g-hair" d="M-4 -20q-3 -6 4 -8q-1 4 6 5q4 1 3 5z"/><circle class="g-skull" cx="0" cy="0" r="16"/>',
-    '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/><path class="g-band" d="M-15.5 -9l-8.5 -3l2 5l-4.5 3l10.5 1z"/>']
+    '<path class="g-band" d="M-16 -6Q0 -12 16 -6L16 -11Q0 -18 -15.5 -11.5Z"/>']
 };
+
+const KNOT = '<path class="g-band" d="M-15.5 -9l-8.5 -3l2 5l-4.5 3l10.5 1z"/>';
 
 // Bell coaches the gym lifts and Ace the ones that need no equipment
 const NO_GEAR = new Set(EXERCISES.filter((ex) => ex.equip === 'bw').map((ex) => ex.id));
@@ -630,15 +646,18 @@ export function drawFigure(ex, coach, pos) {
   const hard = coach !== 'otis' && (ex.hold || Math.abs(pos - 1) < 0.24);
   const eyes = front || ex.face ? [-6 + (p.turn || 0) * 5, 6 + (p.turn || 0) * 5] : [-1, 8];
   const mouth = (eyes[0] + eyes[1]) / 2;
+  // Lying on the back of his head, the ends of his headband are tucked under it
+  const onHead = !front && at(head, headAngle + 90, 26)[1] > 182;
   const face = eyes.map((x, n) => {
     const out = n ? 1 : -1;
     return (coach === 'otis' ? '' : hard ? `<path class="g-face" d="M${x + out * 2.6} -4.6L${x - out * 1.8} -2L${x + out * 2.6} 0.6"/>` : `<circle class="g-eye" cx="${x}" cy="-2" r="2.1"/>`)
       + `<circle class="g-cheek" cx="${x + out * 3.2}" cy="4.6" r="2.1"/>`
       + (coach === 'otis' ? glasses(x, out) : '');
   }).join('') + (hard
-    ? `<rect class="g-teeth" x="${mouth - 4.5}" y="5" width="9" height="4.6" rx="2.3"/><path class="g-sweat" d="M-24 -3q-4 6 0 7.5q4 -1.5 0 -7.5z"/>`
+    ? `<rect class="g-teeth" x="${mouth - 4.5}" y="5" width="9" height="4.6" rx="2.3"/><path class="g-sweat" d="M${onHead ? 24 : -24} -3q-4 6 0 7.5q4 -1.5 0 -7.5z"/>`
     : `<path class="g-face" d="M${mouth - 4.5} 5.5q4.5 5 9 0"/>`);
-  const [under, over] = HEADS[coach];
+  const [under, band] = HEADS[coach];
+  const over = band + (coach === 'ace' && !onHead ? KNOT : '');
   const headArt = `<g class="g-head" transform="translate(${xy(head)}) rotate(${(180 - headAngle).toFixed(1)})">${under}${face}${over}</g>`;
   const props = (list) => (list || []).map((draw) => draw(c)).join('');
 
@@ -653,15 +672,17 @@ const viewBox = (up = 0) => `${-up / 2 - 8} ${-up - 8} ${216 + up} ${202 + up}`;
 export const figureSvg = (ex, coach, pos, label, art = drawFigure(ex, coach, pos), place = '') => `<svg viewBox="${viewBox(ex.up)}" role="img" aria-label="${label}">${ex.view ? `<text class="g-view" x="100" y="184">${ex.view}</text>` : '<path class="g-floor" d="M8 184H192"/>'}<g class="${coach}"${place}>${art}</g></svg>`;
 export const drawGuide = (id, pos) => drawFigure(G[id], coachOf(id), pos);
 export const guideSvg = (id, pos, label) => figureSvg(G[id], coachOf(id), pos, label);
-export const guideEnd = (id) => G[id].p.length - 1;
+export const guidePose = (id, pos) => skeleton(G[id], pos);
+export const guideEnd = (id) => (G[id].loop ? 1 : G[id].p.length - 1);
 
 // Where the figure is after `ms`: rest at each pose, ease between them, then come back the same way
-export function positionAt(last, ms, moving = 1100, rest = 450) {
+export function positionAt(last, ms, moving = 1100, rest = 450, loop = 0) {
   if (!last) return 0;
   const step = ms / (moving + rest);
+  if (loop) return step % loop;
   const n = Math.floor(step) % (last * 2);
   const k = Math.min(1, ((step % 1) * (moving + rest)) / moving);
   const eased = (1 - Math.cos(Math.PI * k)) / 2;
   return n < last ? n + eased : last * 2 - n - eased;
 }
-export const guidePosition = (id, ms) => positionAt(guideEnd(id), ms);
+export const guidePosition = (id, ms) => (G[id].loop ? positionAt(1, ms, 800, 0, G[id].p.length - 1) : positionAt(guideEnd(id), ms));
