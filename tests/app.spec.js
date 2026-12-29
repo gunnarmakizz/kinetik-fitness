@@ -292,6 +292,138 @@ test('choosing Bodyweight shows plans and exercises for it, everywhere and next 
   await expect(cards).toHaveCount(bodyweight.length);
 });
 
+test('every goal, number of days and place makes a sound week', async () => {
+  const { makeWeek, WEEK_DAYS } = await import('../src/week.js');
+  const { EX_MAP, PLAN_GOALS } = await import('../src/data.js');
+  for (const place of ['gym', 'bw']) for (const { id: goal } of PLAN_GOALS) for (const days of WEEK_DAYS) {
+    const week = makeWeek(goal, days, place);
+    const at = `${place} ${goal} ${days}`;
+    expect(week, at).toHaveLength(days);
+    expect(new Set(week.map((w) => w.name)).size, at).toBe(days);
+    for (const w of week) {
+      expect(w.items.length, at).toBeGreaterThanOrEqual(5);
+      expect(new Set(w.items.map((i) => i.id)).size, `${at} ${w.name}`).toBe(w.items.length);
+      for (const i of w.items) {
+        expect(EX_MAP[i.id], i.id).toBeTruthy();
+        if (place === 'bw') expect([EX_MAP[i.id].equip, EX_MAP[i.id].needs], i.id).toEqual(['bw', undefined]);
+      }
+    }
+    // Two days that start alike are never back to back
+    if (place === 'gym') for (let d = 1; d < days; d++) expect(week[d].items[0].id, at).not.toBe(week[d - 1].items[0].id);
+  }
+});
+
+const planWeek = async (page, goal, days, place) => {
+  await page.locator('[data-plan-week]:visible').first().click();
+  for (const name of [goal, days, place]) await page.locator('#week-dialog').getByRole('button', { name, exact: true }).click();
+  await page.click('#week-save');
+};
+const finishOne = async (page, app) => { await app.check(0); await page.click('#finish-session-btn'); await page.locator('#summary-dialog button').last().click(); };
+
+test('my week moves on when a workout is saved, starts over at the end, and survives a reload', async ({ page, app }) => {
+  await app.signIn(person('week'));
+  await expect(page.locator('#week-invite')).toBeVisible();
+  await planWeek(page, 'Get stronger', '2', 'Bodyweight');
+  await expect(page.locator('#week-invite')).toBeHidden();
+  await expect(page.locator('#week-count-text')).toHaveText('0 of 2');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+  await expect(page.locator('#today-rec-title')).toHaveText('Full Body 1');
+  // Throwing a workout away does not count
+  await page.click('#start-rec-btn');
+  await page.click('#discard-session-btn');
+  await page.click('#discard-session-btn');
+  await expect.poll(app.draft).toBe(null);
+  await app.tab('today');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+  await page.click('#start-rec-btn');
+  await expect(page.locator('#workout-active')).toBeVisible();
+  expect((await app.draft()).week.day).toBe(0);
+  await finishOne(page, app);
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 2');
+  await page.reload();
+  await expect(page.locator('#today-rec-title')).toHaveText('Full Body 2');
+  await page.click('#swap-plan-btn');
+  await expect(page.locator('.week-num.done')).toHaveCount(1);
+  await expect(page.locator('.week-list li').nth(1)).toContainText('Up next');
+  // A plan from outside the week is saved, and the week waits
+  await page.locator('.plan-card', { hasText: 'Bodyweight Starter' }).locator('[data-start-routine]').click();
+  await finishOne(page, app);
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 2');
+  await page.click('#start-rec-btn');
+  await finishOne(page, app);
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+});
+
+test('my week moves on once a workout finished without signal is saved', async ({ page, app, context }) => {
+  const uid = await app.signIn(person('weekoff'));
+  await planWeek(page, 'Build muscle', '3', 'Bodyweight');
+  await page.click('#start-rec-btn');
+  await app.check(0);
+  await context.setOffline(true);
+  await app.finish();
+  await expect(page.locator('#toast')).toContainText('kept on this phone');
+  await context.setOffline(false);
+  await expect.poll(app.draft).toBe(null);
+  await app.tab('today');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 3');
+  expect((await saved('workouts', uid)).length).toBe(1);
+});
+
+test('changing my week, undoing it, and turning it off', async ({ page, app }) => {
+  await planWeek(page, 'Build muscle', '4', 'Gym');
+  await app.tab('plans');
+  await expect(page.locator('#week-card')).toContainText('Build muscle · 4 days · Gym');
+  await expect(page.locator('.week-list strong')).toHaveText(['Upper Body 1', 'Lower Body 1', 'Upper Body 2', 'Lower Body 2']);
+  await page.locator('.week-list button').nth(1).click();
+  await expect(page.locator('#plan-title')).toHaveText('Lower Body 1');
+  await expect(page.locator('#plan-lifts [data-guide]')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  await planWeek(page, 'Lose weight', '6', 'Bodyweight');
+  await expect(page.locator('#week-card')).toContainText('Lose weight · 6 days · Bodyweight');
+  await page.click('#toast button');
+  await expect(page.locator('#week-card')).toContainText('Build muscle · 4 days · Gym');
+  // The weekly goal in Settings is the same number
+  await page.click('#settings-btn');
+  await page.selectOption('#weekly-goal-select', '3');
+  await page.click('#settings-dialog .icon-close');
+  await expect(page.locator('.week-list strong')).toHaveText(['Full Body 1', 'Full Body 2', 'Full Body 3']);
+  await page.click('#week-card [data-plan-week]');
+  await page.click('#week-stop');
+  await expect(page.locator('.week-list')).toHaveCount(0);
+  await app.tab('today');
+  await expect(page.locator('#swap-plan-btn')).toHaveText('Next plan');
+  await expect(page.locator('#week-invite')).toBeHidden();
+});
+
+test('not now puts the invitation away, and a guest week moves to the account', async ({ page, app }) => {
+  await page.click('#week-later');
+  await expect(page.locator('#week-invite')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#own-workout-btn')).toBeVisible();
+  await expect(page.locator('#week-invite')).toBeHidden();
+  await app.tab('plans');
+  await planWeek(page, 'Endurance', '3', 'Gym');
+  await app.tab('today');
+  await app.signIn(person('guestweek'));
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 3');
+  await app.signOut();
+  await expect(page.locator('#today-mode-label')).toHaveText('Up next');
+});
+
+test('my week keeps the reps of the goal and fits the weight to them', async ({ page, app }) => {
+  const uid = await app.signIn(person('fitreps'));
+  await lift(uid, [['bench', [100, 12]], ['row', [100, 5]]]);
+  await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
+  await planWeek(page, 'Get stronger', '4', 'Gym');
+  const bench = page.locator('#today-rec-list > div', { hasText: 'Barbell Bench Press' });
+  await page.click('.rec-details summary');
+  // 100 for 12 is about 120 for 5; 100 for 5 stays as it was
+  await expect(bench).toContainText('4 × 120 lb × 5');
+  await expect(page.locator('#today-rec-list > div', { hasText: 'Barbell Bent-Over Row' })).toContainText('4 × 100 lb × 5');
+  await page.click('#start-rec-btn');
+  expect((await app.draft()).exercises[0].sets[0]).toMatchObject({ w: 120, r: 5 });
+});
+
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
   const { FOODS } = await import('../src/foods.js');
   expect(FOODS.length).toBeGreaterThan(500);
@@ -755,6 +887,10 @@ for (const width of [320, 360, 390, 430]) {
     await expect(page.locator('#today-rec-title')).toHaveText('My long upper body plan');
     await page.click('.rec-details summary');
     await check('today');
+    await page.locator('#week-invite [data-plan-week]').click(); await check('plan my week'); await page.click('#week-save');
+    await expect(page.locator('#week-steps')).toBeVisible(); await check('today with a week');
+    await app.tab('plans'); await check('plans with a week');
+    await page.click('#week-card [data-plan-week]'); await check('change my week'); await page.click('#week-stop'); await app.tab('today');
     await page.click('#open-cardio'); await check('cardio'); await close();
     await page.click('#settings-btn'); await check('settings'); await close();
     await app.tab('plans'); await check('plans');

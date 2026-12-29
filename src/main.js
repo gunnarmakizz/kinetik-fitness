@@ -24,6 +24,7 @@ import {
   normalizeLocalhostRedirect
 } from './firebase.js';
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
+import { makeWeek, weekDays, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { hasGuide, guideText, guideSvg, drawGuide, guidePosition, guideEnd } from './guide.js';
 
@@ -162,6 +163,7 @@ const CHECKINS_KEY = 'kinetik.checkIns.v1';
 const PU_DONE_KEY = 'kinetik.puDone.v1';
 const GOALS_KEY = 'kinetik.weeklyGoals.v1';
 const SETTINGS_KEY = 'kinetik.settings.v1';
+const WEEK_KEY = 'kinetik.week.v1';
 function readPhone(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
@@ -208,6 +210,7 @@ function sanitizeActiveSession(raw) {
       return { id: ex.id.trim(), sets: sets.length ? sets : [{ w: 0, r: 8, done: false }] };
     });
   const session = { name, exercises };
+  if (Number.isInteger(raw.week?.id) && Number.isInteger(raw.week.day)) session.week = { id: raw.week.id, day: raw.week.day };
   // Set once Finish has been tapped, so a retry updates the same workout instead of duplicating it
   if (/^[A-Za-z0-9]{20}$/.test(raw.docId) && !Number.isNaN(Date.parse(raw.finishedAt))) {
     session.docId = raw.docId;
@@ -220,6 +223,15 @@ function saveActiveSession() {
   writePhone(keyFor(SESSION_KEY), state.activeSession ? JSON.stringify(state.activeSession) : null);
 }
 const loadActiveSession = (account) => sanitizeActiveSession(readPhoneObject(SESSION_KEY, account));
+
+// My week: the goal, and which of its workouts are done. The days and the place come from settings.
+// hidden: someone said "Not now", so Today stops asking.
+function loadWeek(account) {
+  const raw = readPhoneObject(WEEK_KEY, account);
+  if (!PLAN_GOALS.some((g) => g.id === raw.goal) || !Number.isInteger(raw.id)) return raw.hidden === true ? { hidden: true } : null;
+  return { id: raw.id, goal: raw.goal, done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
+}
+const saveWeek = (week) => writePhone(keyFor(WEEK_KEY), week ? JSON.stringify(week) : null);
 
 // Daily check-in & Plus Ultra persistence
 const VALID_FEELS = ['easy', 'normal', 'push'];
@@ -342,6 +354,7 @@ const state = {
   ...startSettings?.values,
   feel: normalizeFeel(loadCheckIns()[dayKey()]), // easy | normal | push
   planGoal: 'all',
+  week: loadWeek(),
   recIndex: 0,
   customRoutines: [],
   workouts: [],
@@ -494,6 +507,7 @@ function clearSyncedDraft(docs) {
   if (flat(saved.data().exercises) !== flat(completedExercises(session))) return;
   state.activeSession = null;
   saveActiveSession();
+  finishWeekDay(session);
   renderToday();
   renderWorkout();
   showToast('Workout saved');
@@ -509,6 +523,7 @@ function useAccount(user) {
     checkIns: loadCheckIns(''),
     puDone: loadPuDone(''),
     goals: loadGoals(''),
+    week: loadWeek(''),
     settings: loadSettings('')
   };
   accountId = uid;
@@ -523,7 +538,8 @@ function useAccount(user) {
     saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
     savePuDone({ ...guest.puDone, ...loadPuDone() });
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY].forEach((base) => writePhone(base, null));
+    if (guest.week?.goal || !loadWeek()) saveWeek(guest.week);
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
 
@@ -532,6 +548,7 @@ function useAccount(user) {
   finishedThisVisit.clear();
   Object.assign(state, DEFAULT_SETTINGS, settings?.values, {
     activeSession: session,
+    week: loadWeek(),
     feel: normalizeFeel(loadCheckIns()[dayKey()]),
     selectedDay: dayKey(),
     recIndex: 0,
@@ -758,7 +775,8 @@ function getBestE1RM(exId) {
   return best;
 }
 
-function getTarget(exId, defaultReps = 8) {
+// forGoal: keep the reps the goal asks for, and work out a weight for them from the last time
+function getTarget(exId, defaultReps = 8, forGoal = false) {
   const ex = EX_MAP[exId] || { inc: 5, barbell: false, equip: 'gym' };
   const last = getLastPerformance(exId);
   if (!last) {
@@ -770,6 +788,13 @@ function getTarget(exId, defaultReps = 8) {
   const best = last.reduce((a, b) => (epley(b.w, b.r) > epley(a.w, a.r) ? b : a), last[0]);
   let w = clampNum(best?.w, 0, 5000, 0);
   let r = Math.max(1, Math.round(clampNum(best?.r, 1, 500, defaultReps)));
+  if (forGoal && w > 0 && ex.equip !== 'bw' && r !== defaultReps) {
+    const step = Math.max(2.5, ex.inc || 5);
+    // Far apart rep counts guess badly, so never jump more than a fifth
+    const fit = Math.min(w * 1.2, (w * (1 + r / 30)) / (1 + defaultReps / 30));
+    w = Math.max(Math.min(w, step), Math.floor(fit / step + 0.001) * step);
+    r = defaultReps;
+  } else if (forGoal) r = Math.max(r, defaultReps);
   if (state.feel === 'push') {
     if (ex.inc > 0 && w > 0) w += ex.inc;
     else r += 1;
@@ -788,23 +813,135 @@ function getFilteredRoutines() {
   return match.length ? match : all;
 }
 
+// ============== MY WEEK ==============
+const myWeek = () => (state.week?.goal ? makeWeek(state.week.goal, state.weeklyGoal, state.equip) : []);
+const weekDone = (days) => state.week.done.filter((n) => n < days);
+const nextInWeek = (week) => week.find((w) => !state.week.done.includes(w.week)) || week[0];
+// What Today offers: the next workout of the week, or a plan when there is no week
+function upNext() {
+  const week = myWeek();
+  if (week.length) return nextInWeek(week);
+  const options = getFilteredRoutines();
+  return options[state.recIndex % options.length];
+}
+// Only a saved workout counts. After the last one the week starts over.
+function finishWeekDay(session) {
+  if (!session?.week || session.week.id !== state.week?.id) return;
+  const days = weekDays(state.weeklyGoal);
+  const done = [...new Set([...weekDone(days), session.week.day])].filter((n) => n < days);
+  state.week = { ...state.week, done: done.length >= days ? [] : done };
+  saveWeek(state.week);
+  renderPlans();
+}
+
+function renderWeek() {
+  const card = document.getElementById('week-card');
+  const week = myWeek();
+  if (!week.length) {
+    card.innerHTML = `<h3 class="title-md">My week</h3>
+      <p class="muted">Pick your goal and how many days you train. Kinetik sets up the workouts.</p>
+      <button type="button" data-plan-week class="btn btn-primary full">Plan my week</button>`;
+    return;
+  }
+  const next = nextInWeek(week);
+  const goal = PLAN_GOALS.find((g) => g.id === state.week.goal).name;
+  card.innerHTML = `<div class="row-between">
+      <div><h3 class="title-md">My week</h3><p class="muted">${goal} · ${week.length} days · ${EQUIP_LABELS[state.equip]}</p></div>
+      <button type="button" data-plan-week class="btn btn-ghost btn-sm">Change</button>
+    </div>
+    <ol class="week-list">${week.map((w) => {
+    const done = state.week.done.includes(w.week);
+    const muscles = [...new Set(w.items.map((it) => EX_MAP[it.id].muscle))].join(', ');
+    return `<li><button type="button" data-open-plan="${w.id}" aria-haspopup="dialog">
+        <span class="week-num${done ? ' done' : w === next ? ' next' : ''}" aria-hidden="true">${done ? '✓' : w.week + 1}</span>
+        <span class="grow"><strong>${w.name}</strong><span class="muted">${muscles}</span></span>
+        ${done ? '<span class="sr-only">Done</span>' : w === next ? '<span class="badge">Up next</span>' : ''}
+        <span class="chevron" aria-hidden="true">›</span>
+      </button></li>`;
+  }).join('')}</ol>`;
+}
+
+const weekDlg = document.getElementById('week-dialog');
+let weekPick = {};
+function renderWeekPicks() {
+  const buttons = (key, list) => list.map(([value, name]) => `<button type="button" data-week-pick="${key}" value="${value}" aria-pressed="${weekPick[key] === value}" class="week-pick">${name}</button>`).join('');
+  document.getElementById('week-goals').innerHTML = buttons('goal', PLAN_GOALS.map((g) => [g.id, g.name]));
+  document.getElementById('week-days').innerHTML = buttons('days', WEEK_DAYS.map((n) => [n, n]));
+  document.getElementById('week-places').innerHTML = buttons('place', [['gym', 'Gym'], ['bw', 'Bodyweight']]);
+}
+function openWeekDialog() {
+  const has = Boolean(state.week?.goal);
+  weekPick = { goal: has ? state.week.goal : 'muscle', days: weekDays(state.weeklyGoal), place: state.equip };
+  document.getElementById('week-title').textContent = has ? 'Change my week' : 'Plan my week';
+  document.getElementById('week-save').textContent = has ? 'Update my week' : 'Make my week';
+  document.getElementById('week-stop').hidden = !has;
+  document.getElementById('week-note').textContent = has ? 'A new goal or number of days starts at Workout 1. Past workouts stay saved.' : 'You can change this any time.';
+  renderWeekPicks();
+  weekDlg.showModal();
+}
+weekDlg.addEventListener('click', (e) => {
+  const b = e.target.closest('.week-pick');
+  if (!b) return;
+  const key = b.dataset.weekPick;
+  weekPick[key] = key === 'days' ? Number(b.value) : b.value;
+  weekDlg.querySelectorAll(`[data-week-pick=${key}]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+// Each change to the week can be taken back for a few seconds
+function setWeek(week, settings, message) {
+  const before = { week: state.week, settings: { weeklyGoal: state.weeklyGoal, equip: state.equip } };
+  const owner = accountId;
+  const apply = (next, values) => {
+    state.week = next;
+    saveWeek(next);
+    state.recIndex = 0;
+    const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => state[k] !== v));
+    if (Object.keys(changed).length) persistSettings(changed);
+    renderToday();
+    renderPlans();
+  };
+  apply(week, settings);
+  showToast(message, () => { if (owner === accountId) apply(before.week, before.settings); });
+}
+document.getElementById('week-save').addEventListener('click', () => {
+  const { goal, days, place } = weekPick;
+  const had = state.week?.goal ? state.week : null;
+  const sameWeek = had?.goal === goal && weekDays(state.weeklyGoal) === days;
+  weekDlg.close();
+  if (sameWeek && state.equip === place) return;
+  setWeek(sameWeek ? had : { id: Date.now(), goal, done: [] }, { weeklyGoal: days, equip: place }, had ? 'Your week is updated' : 'Your week is ready');
+});
+document.getElementById('week-stop').addEventListener('click', () => {
+  weekDlg.close();
+  setWeek({ hidden: true }, {}, 'My week is off');
+});
+document.getElementById('week-later').addEventListener('click', () => setWeek({ hidden: true }, {}, 'You can find it in Plans'));
+document.addEventListener('click', (e) => { if (e.target.closest('[data-plan-week]')) openWeekDialog(); });
+
 // ============== TODAY ==============
 function renderToday() {
   renderSettings();
   document.getElementById('weekly-goal-select').value = String(state.weeklyGoal);
 
-  const options = getFilteredRoutines();
-  const rec = options[state.recIndex % options.length];
+  const week = myWeek();
+  const rec = upNext();
   if (!rec) return;
   document.getElementById('today-rec-title').textContent = rec.name;
-  document.getElementById('today-mode-label').textContent = state.feel === 'push' ? 'Up next · a little heavier today' : state.feel === 'easy' ? 'Up next · lighter today' : 'Up next';
+  document.getElementById('today-mode-label').textContent = [
+    week.length ? `Workout ${rec.week + 1} of ${week.length}` : 'Up next',
+    state.feel === 'push' ? 'a little heavier today' : state.feel === 'easy' ? 'lighter today' : ''
+  ].filter(Boolean).join(' · ');
+  const steps = document.getElementById('week-steps');
+  steps.hidden = !week.length;
+  steps.innerHTML = week.map((w) => `<i${state.week.done.includes(w.week) ? ' class="on"' : ''}></i>`).join('');
+  document.getElementById('week-invite').hidden = Boolean(state.week || state.activeSession);
+  document.getElementById('swap-plan-btn').textContent = week.length ? 'My week' : 'Next plan';
   document.getElementById('start-rec-btn').textContent = state.activeSession ? 'Resume workout' : 'Start workout';
   document.getElementById('own-workout-btn').hidden = Boolean(state.activeSession);
 
   const n = (rec.items || []).length;
   document.getElementById('today-rec-meta').textContent = `${n} ${n === 1 ? 'exercise' : 'exercises'} · ${EQUIP_LABELS[rec.equip] || 'Gym'}`;
   document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
-    const t = getTarget(item.id, item.reps);
+    const t = getTarget(item.id, item.reps, week.length > 0);
     const sets = state.feel === 'easy' ? Math.max(1, (Number(item.sets) || 1) - 1) : (Number(item.sets) || 1);
     const label = t.w > 0 ? `${fmtWeight(t.w)} ${state.unit} × ${t.r}` : `${t.r} reps`;
     return `<div><span>${esc(EX_MAP[item.id]?.name || item.id)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
@@ -961,12 +1098,26 @@ function startNewDay() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) startNewDay(); });
 document.getElementById('weekly-goal-select').addEventListener('change', (e) => {
   persistSettings({ weeklyGoal: clampNum(e.target.value, 1, 7, 4) });
+  // Another number of days is another week, so it starts at the first workout
+  if (state.week?.goal) {
+    state.week = { ...state.week, id: Date.now(), done: [] };
+    saveWeek(state.week);
+  }
+  renderToday();
+  renderPlans();
+});
+document.getElementById('swap-plan-btn').addEventListener('click', () => {
+  if (state.week?.goal) {
+    switchTab('plans');
+    window.scrollTo(0, 0);
+    return;
+  }
+  state.recIndex++;
   renderToday();
 });
-document.getElementById('swap-plan-btn').addEventListener('click', () => { state.recIndex++; renderToday(); });
 document.getElementById('start-rec-btn').addEventListener('click', () => {
   if (state.activeSession) switchTab('workout');
-  else startSession(getFilteredRoutines()[state.recIndex % getFilteredRoutines().length]);
+  else startSession(upNext());
 });
 
 const cardioDlg = document.getElementById('cardio-dialog');
@@ -1015,10 +1166,12 @@ document.getElementById('cardio-form').addEventListener('submit', async (e) => {
 // ============== WORKOUT (REP-FIRST, ZERO TIMERS) ==============
 function startSession(routine) {
   if (!routine) return;
+  const inWeek = Number.isInteger(routine.week) && Boolean(state.week?.goal);
   state.activeSession = {
+    ...(inWeek && { week: { id: state.week.id, day: routine.week } }),
     name: String(routine.name || 'Workout').trim().slice(0, 80),
     exercises: (routine.items || []).map((item) => {
-      const t = getTarget(item.id, item.reps);
+      const t = getTarget(item.id, item.reps, inWeek);
       const baseCount = Math.max(1, Math.round(clampNum(item.sets, 1, 20, 3)));
       const count = state.feel === 'easy' ? Math.max(1, baseCount - 1) : baseCount;
       return {
@@ -1130,9 +1283,7 @@ function renderWorkout() {
   });
 }
 
-document.getElementById('empty-start-btn').addEventListener('click', () => {
-  startSession(getFilteredRoutines()[state.recIndex % getFilteredRoutines().length]);
-});
+document.getElementById('empty-start-btn').addEventListener('click', () => startSession(upNext()));
 document.getElementById('empty-plans-btn').addEventListener('click', () => switchTab('plans'));
 
 document.getElementById('active-exercises-container').addEventListener('input', (e) => {
@@ -1343,6 +1494,7 @@ async function finishSession() {
         if (!unchanged()) return;
         state.activeSession = null;
         saveActiveSession();
+        finishWeekDay(session);
         renderToday();
         renderWorkout();
         showToast('Workout saved');
@@ -1354,6 +1506,7 @@ async function finishSession() {
     if (!unchanged()) return;
     state.activeSession = null;
     saveActiveSession();
+    finishWeekDay(session);
 
     document.getElementById('summary-session-name').textContent = name;
     document.getElementById('summary-stats').innerHTML = `
@@ -1514,6 +1667,7 @@ const planCard = (r) => `
   </div>`;
 
 function renderPlans() {
+  renderWeek();
   const chips = [{ id: 'all', name: 'All' }, ...PLAN_GOALS, { id: 'mine', name: 'My plans' }];
   document.getElementById('plans-filter-row').innerHTML = chips.map((c) => `
     <button type="button" data-plan-goal="${c.id}" aria-pressed="${c.id === state.planGoal}" class="filter-chip">${c.name}</button>
@@ -1593,10 +1747,10 @@ document.getElementById('plan-edit').addEventListener('click', () => {
   openPlanBuilder(openedPlan);
 });
 
-document.getElementById('plans-groups').addEventListener('click', async (e) => {
+document.getElementById('panel-plans').addEventListener('click', async (e) => {
   const oBtn = e.target.closest('[data-open-plan]');
   if (oBtn) {
-    const r = getAllRoutines().find((x) => x.id === oBtn.dataset.openPlan);
+    const r = [...myWeek(), ...getAllRoutines()].find((x) => x.id === oBtn.dataset.openPlan);
     if (r) openPlan(r);
     return;
   }
@@ -2259,7 +2413,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');

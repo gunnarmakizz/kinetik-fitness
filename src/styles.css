@@ -573,6 +573,29 @@ dialog[open] { display: flex; flex-direction: column; }
 .plate-bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 64px; margin-top: 10px; }
 .plate-bar::before { content: ""; position: absolute; left: 8%; right: 8%; height: 6px; border-radius: 999px; background: var(--border-strong); z-index: 0; }
 .plate-chip { position: relative; z-index: 1; width: 34px; border-radius: 6px; display: grid; place-items: center; color: var(--primary-foreground); font-size: 12px; font-weight: 700; }
+/* My week */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.week-question { font-size: 15px; }
+.week-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.week-numbers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.week-pick {
+  min-height: 50px; padding: 6px; border: 1px solid var(--border-strong); border-radius: 12px;
+  background: var(--card); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.week-numbers .week-pick { font-size: 17px; }
+.week-pick[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.week-steps { display: flex; gap: 6px; margin-top: 4px; }
+.week-steps i { flex: 1; height: 6px; border-radius: 999px; background: var(--border); }
+.week-steps i.on { background: var(--primary); }
+.week-list { list-style: none; margin: 0; padding: 0; }
+.week-list li + li { border-top: 1px solid var(--border); }
+.week-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 10px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.week-list strong, .week-list .muted { display: block; }
+.week-list strong { font-size: 15px; }
+.week-list .grow { min-width: 0; }
+.week-num { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--border-strong); color: var(--muted-foreground); font-size: 14px; font-weight: 700; }
+.week-num.done { background: var(--secondary); color: var(--secondary-foreground); border-color: transparent; }
+.week-num.next { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 .sunrise { display: block; margin: 0 auto; }
 
 /* Daily Check-in & Streak */

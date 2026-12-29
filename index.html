@@ -71,6 +71,15 @@
           <p id="streak-note" class="muted"></p>
         </div>
 
+        <div id="week-invite" class="card stack-sm" hidden>
+          <h2 class="title-lg">Plan my week</h2>
+          <p class="muted">Pick your goal and how many days you train. Kinetik sets up the workouts.</p>
+          <div class="btn-row">
+            <button type="button" data-plan-week class="btn btn-primary grow">Get started</button>
+            <button id="week-later" type="button" class="btn btn-ghost">Not now</button>
+          </div>
+        </div>
+
         <!-- Up next -->
         <div class="card hero-card stack">
           <div>
@@ -80,6 +89,7 @@
               <summary><span id="today-rec-meta" class="muted"></span></summary>
               <div id="today-rec-list" class="simple-list"></div>
             </details>
+            <div id="week-steps" class="week-steps" aria-hidden="true" hidden></div>
           </div>
           <button id="start-rec-btn" type="button" class="btn btn-primary full">Start workout</button>
           <div class="btn-row">
@@ -157,6 +167,8 @@
           <h2>Plans</h2>
           <button id="open-routine-builder" type="button" class="btn btn-primary btn-sm">+ New plan</button>
         </div>
+        <div id="week-card" class="card stack-sm"></div>
+        <h3 class="title-md">All plans</h3>
         <div class="seg-group" role="group" aria-label="Train with">
           <button type="button" data-equip="gym" aria-pressed="true" class="seg-btn">Gym</button>
           <button type="button" data-equip="bw" aria-pressed="false" class="seg-btn">Bodyweight</button>
@@ -496,6 +508,33 @@
   </dialog>
 
   <!-- One plan, with every lift -->
+  <!-- My week -->
+  <dialog id="week-dialog" closedby="any" aria-labelledby="week-title">
+    <div class="dialog-head">
+      <h1 id="week-title">Plan my week</h1>
+      <form method="dialog"><button type="submit" aria-label="Close" class="icon-close">✕</button></form>
+    </div>
+    <div class="dialog-body stack">
+      <div class="stack-sm">
+        <h2 id="week-goal-label" class="week-question">What do you want?</h2>
+        <div id="week-goals" class="week-picks" role="group" aria-labelledby="week-goal-label"></div>
+      </div>
+      <div class="stack-sm">
+        <h2 id="week-days-label" class="week-question">How many days a week?</h2>
+        <div id="week-days" class="week-picks week-numbers" role="group" aria-labelledby="week-days-label"></div>
+      </div>
+      <div class="stack-sm">
+        <h2 id="week-place-label" class="week-question">Where do you train?</h2>
+        <div id="week-places" class="week-picks" role="group" aria-labelledby="week-place-label"></div>
+      </div>
+      <div class="stack-sm">
+        <button id="week-save" type="button" class="btn btn-primary full">Make my week</button>
+        <button id="week-stop" type="button" class="btn btn-ghost full" hidden>Stop using My week</button>
+        <p id="week-note" class="muted center-text">You can change this any time.</p>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="plan-dialog" class="sheet" closedby="any" aria-labelledby="plan-title">
     <div class="dialog-head">
       <div>
