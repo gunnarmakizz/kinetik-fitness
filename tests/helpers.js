@@ -37,8 +37,15 @@ const wrap = (v) => {
 };
 // What the server really holds for one account
 export async function saved(col, uid) {
-  const res = await (await fetch(`${DB}/${col}?pageSize=300`, { headers: HEADERS })).json();
-  return (res.documents || []).map((d) => plain({ mapValue: d })).filter((d) => d.ownerId === uid);
+  const docs = [];
+  let next = '';
+  // One answer holds at most 300, so keep asking until there are no more
+  do {
+    const res = await (await fetch(`${DB}/${col}?pageSize=300&pageToken=${encodeURIComponent(next)}`, { headers: HEADERS })).json();
+    docs.push(...(res.documents || []));
+    next = res.nextPageToken || '';
+  } while (next);
+  return docs.map((d) => plain({ mapValue: d })).filter((d) => d.ownerId === uid);
 }
 export const put = (col, data, id = '') => fetch(`${DB}/${col}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: HEADERS, body: JSON.stringify(wrap(data).mapValue) });
 export const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };

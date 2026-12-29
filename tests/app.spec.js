@@ -641,8 +641,8 @@ test('the largest week someone can build is saved to the account', async ({ page
     localStorage.setItem(`kinetik.week.v1:${localStorage.getItem('kinetik.account.v1')}`, JSON.stringify({ id: 1, own, done: [0, 1, 2, 3, 4] }));
   });
   await page.reload();
-  // A week from before this version moves up by itself
-  await expect.poll(async () => (await weekOf(uid))?.own?.length).toBe(6);
+  // A week from before this version moves up by itself, once the server has said it has none
+  await expect.poll(async () => (await weekOf(uid))?.own?.length, { timeout: 20000 }).toBe(6);
   await app.unit('kg');
   await expect.poll(async () => (await settingsOf(uid)).unit).toBe('kg');
 });
