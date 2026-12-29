@@ -164,6 +164,7 @@ const PU_DONE_KEY = 'kinetik.puDone.v1';
 const GOALS_KEY = 'kinetik.weeklyGoals.v1';
 const SETTINGS_KEY = 'kinetik.settings.v1';
 const WEEK_KEY = 'kinetik.week.v1';
+const WEEK_PENDING_KEY = 'kinetik.weekPending.v1';
 function readPhone(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
@@ -239,13 +240,14 @@ function cleanOwnWeek(list) {
   }));
   return own.every((d) => d.items.length) ? own : null;
 }
-function loadWeek(account) {
-  const raw = readPhoneObject(WEEK_KEY, account);
+function cleanWeek(raw) {
+  if (!raw || typeof raw !== 'object') return null;
   const own = cleanOwnWeek(raw.own);
   if (!(own || PLAN_GOALS.some((g) => g.id === raw.goal)) || !Number.isInteger(raw.id)) return raw.hidden === true ? { hidden: true } : null;
   return { id: raw.id, ...(own ? { own } : { goal: raw.goal }), done: Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 0 && n < 6))] : [] };
 }
-const saveWeek = (week) => writePhone(keyFor(WEEK_KEY), week ? JSON.stringify(week) : null);
+const loadWeek = (account) => cleanWeek(readPhoneObject(WEEK_KEY, account));
+const keepWeek = (week) => writePhone(keyFor(WEEK_KEY), week ? JSON.stringify(week) : null);
 
 // Daily check-in & Plus Ultra persistence
 const VALID_FEELS = ['easy', 'normal', 'push'];
@@ -359,6 +361,8 @@ function loadSettings(account) {
 const startSettings = loadSettings();
 let pendingSettings = startSettings?.pending || {};
 let settingsOnServer = null; // unknown until the server answers
+let weekSynced = false; // true once the server has said which week the account has
+let weekRefused = false;
 let goalsEdited = false;
 
 // State
@@ -553,7 +557,11 @@ function useAccount(user) {
     saveCheckIns({ ...guest.checkIns, ...loadCheckIns() });
     savePuDone({ ...guest.puDone, ...loadPuDone() });
     if (!Object.keys(loadGoals()).length) writePhone(keyFor(GOALS_KEY), JSON.stringify(guest.goals));
-    if (guest.week?.id || !loadWeek()) saveWeek(guest.week);
+    // Not marked as a change: a week already saved to the account comes first
+    if (guest.week?.id || !loadWeek()) {
+      keepWeek(guest.week);
+      writePhone(keyFor(WEEK_PENDING_KEY), null);
+    }
     [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, WEEK_KEY].forEach((base) => writePhone(base, null));
     settings = loadSettings() || (guest.settings && { ...guest.settings, pending: {} });
   }
@@ -561,6 +569,8 @@ function useAccount(user) {
   if (!wasGuest) ['choose-dialog', 'own-week-dialog'].forEach((id) => document.getElementById(id).close());
   pendingSettings = settings?.pending || {};
   settingsOnServer = null;
+  weekSynced = false;
+  weekRefused = false;
   finishedThisVisit.clear();
   Object.assign(state, DEFAULT_SETTINGS, settings?.values, {
     activeSession: session,
@@ -647,8 +657,12 @@ function startSync(user) {
       settingsOnServer = false;
       // A new account keeps what was chosen before signing in
       if (Object.keys(DEFAULT_SETTINGS).some((k) => state[k] !== DEFAULT_SETTINGS[k])) pendingSettings = currentSettings();
+    } else if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+      // The saved settings are gone, so the next save has to be a complete one
+      settingsOnServer = false;
     }
     flushSettings();
+    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) receiveWeek(snap.data()?.week);
   });
 }
 
@@ -677,6 +691,63 @@ document.getElementById('auth-btn').addEventListener('click', async () => {
 
 const currentSettings = () => Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((k) => [k, state[k]]));
 const saveSettingsCopy = () => writePhone(keyFor(SETTINGS_KEY), JSON.stringify({ values: currentSettings(), pending: pendingSettings }));
+
+// My week, saved with the account as text. A change is remembered on the phone until the server has it:
+// 'edit' replaces the week in the account, and 'done' only moves on the same week.
+function saveWeek(week, kind = 'done') {
+  keepWeek(week);
+  if (!accountId) return;
+  if (readPhone(keyFor(WEEK_PENDING_KEY)) !== 'edit') writePhone(keyFor(WEEK_PENDING_KEY), kind);
+  if (weekSynced) sendWeek();
+}
+function sendWeek() {
+  const uid = auth.currentUser?.uid;
+  const text = JSON.stringify(state.week);
+  // The server takes at most 40,000 characters
+  if (!uid || uid !== accountId || weekRefused || text.length > 40000) return;
+  const ref = doc(db, 'userSettings', uid);
+  const updatedAt = new Date().toISOString();
+  // The first save needs the other settings too. The week goes on its own, so it can never hold them back.
+  if (settingsOnServer === false) {
+    settingsOnServer = true;
+    setDoc(ref, { ownerId: uid, ...currentSettings(), updatedAt }, { merge: true })
+      .catch((err) => { if (uid === accountId) settingsOnServer = false; logFirestoreError(err, OperationType.WRITE, `userSettings/${uid}`); });
+  }
+  setDoc(ref, { ownerId: uid, week: text, updatedAt }, { merge: true }).then(() => {
+    if (uid === accountId && JSON.stringify(state.week) === text) writePhone(keyFor(WEEK_PENDING_KEY), null);
+  }, (err) => {
+    // The week stays on this phone, and is offered again the next time the app opens
+    if (uid === accountId) weekRefused = true;
+    logFirestoreError(err, OperationType.WRITE, `userSettings/${uid}`);
+  });
+}
+function receiveWeek(text) {
+  const first = !weekSynced;
+  weekSynced = true;
+  if (typeof text !== 'string') {
+    if (state.week) sendWeek();
+    return;
+  }
+  let raw;
+  try { raw = JSON.parse(text); } catch { /* handled below */ }
+  const week = cleanWeek(raw);
+  const known = Boolean(week) || raw === null;
+  const pending = readPhone(keyFor(WEEK_PENDING_KEY));
+  if (known && JSON.stringify(week) === JSON.stringify(state.week)) {
+    writePhone(keyFor(WEEK_PENDING_KEY), null);
+    return;
+  }
+  if (pending === 'edit' || (pending && week?.id && week.id === state.week?.id)) { sendWeek(); return; }
+  // Text this version cannot read is left alone
+  if (!known) return;
+  const replaced = first && state.week?.id && week?.id !== state.week.id;
+  state.week = week;
+  keepWeek(week);
+  writePhone(keyFor(WEEK_PENDING_KEY), null);
+  renderToday();
+  renderPlans();
+  if (replaced) showToast('Showing the week saved to your account');
+}
 
 // Save only what changed, so settings this phone has not loaded yet are never overwritten
 async function persistSettings(patch) {
@@ -848,7 +919,9 @@ function refreshOwnWeek() {
   }));
   if (!own || JSON.stringify(own) === JSON.stringify(state.week.own)) return;
   state.week = { ...state.week, own };
-  saveWeek(state.week);
+  // Before the server has answered, this phone may still be behind
+  if (weekSynced) saveWeek(state.week);
+  else keepWeek(state.week);
 }
 const weekDone = (days) => state.week.done.filter((n) => n < days);
 const nextInWeek = (week) => week.find((w) => !state.week.done.includes(w.week)) || week[0];
@@ -930,7 +1003,7 @@ function setWeek(week, settings, message) {
   const owner = accountId;
   const apply = (next, values) => {
     state.week = next;
-    saveWeek(next);
+    saveWeek(next, 'edit');
     state.recIndex = 0;
     const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => state[k] !== v));
     if (Object.keys(changed).length) persistSettings(changed);
@@ -1238,7 +1311,7 @@ document.getElementById('weekly-goal-select').addEventListener('change', (e) => 
   // Another number of days is another week, so it starts at the first workout
   if (state.week?.goal) {
     state.week = { ...state.week, id: Date.now(), done: [] };
-    saveWeek(state.week);
+    saveWeek(state.week, 'edit');
   }
   renderToday();
   renderPlans();
@@ -2555,7 +2628,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     }
     await online(deleteDoc(doc(db, 'userSettings', uid)));
     await deleteUser(user);
-    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
+    [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
     switchTab('today');
     showToast('Account deleted');

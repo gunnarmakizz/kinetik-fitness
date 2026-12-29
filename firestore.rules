@@ -56,6 +56,7 @@ rules_version = '2';
 //   - fatTarget: number (optional, 10..400) - daily fat target (g)
 //   - weightHistory: list (optional, size <= 60) - recent weigh-ins
 //   - updatedAt: string (optional, <= 64) - ISO update timestamp
+//   - week: string (optional, <= 40000) - My week as JSON, checked by the app when read
 //
 // ===============================================================
 
@@ -154,7 +155,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
                'ownerId', 'unit', 'weeklyGoal', 'equip', 'bodyWeightLb',
                'macroGoal', 'calorieTarget', 'proteinTarget', 'carbsTarget',
-               'fatTarget', 'weightHistory', 'updatedAt'
+               'fatTarget', 'weightHistory', 'updatedAt', 'week'
              ]) &&
              hasRequiredFields(['ownerId', 'unit', 'weeklyGoal']) &&
              isValidStringRange(data.ownerId, 1, 128) &&
@@ -170,7 +171,8 @@ service cloud.firestore {
              isValidOptionalNumberRange(data, 'carbsTarget', 0, 1500) &&
              isValidOptionalNumberRange(data, 'fatTarget', 10, 400) &&
              (!('weightHistory' in data) || (data.weightHistory is list && data.weightHistory.size() <= 60)) &&
-             isValidOptionalStringMax(data, 'updatedAt', 64);
+             isValidOptionalStringMax(data, 'updatedAt', 64) &&
+             isValidOptionalStringMax(data, 'week', 40000);
     }
 
     // ===============================================================

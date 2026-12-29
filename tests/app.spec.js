@@ -514,6 +514,107 @@ test('swapping one workout of a Kinetik week keeps the rest, and the week can go
   await expect(page.locator('#week-card .week-list')).toHaveCount(0);
 });
 
+const secondPhone = async (browser, site, name) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(site.url);
+  if (name) await page.evaluate((n) => window.__signIn(n), name);
+  return page;
+};
+const weekOf = async (uid) => { const text = (await settingsOf(uid))?.week; return text === undefined ? undefined : JSON.parse(text); };
+const phoneWeek = (page) => page.evaluate(() => JSON.parse(localStorage.getItem(`kinetik.week.v1:${localStorage.getItem('kinetik.account.v1')}`)));
+
+test('my week follows the account to another phone, both ways', async ({ page, app, browser, site }) => {
+  const name = person('sync');
+  const uid = await app.signIn(name);
+  await planWeek(page, 'Get stronger', '3', 'Bodyweight');
+  await expect.poll(async () => (await weekOf(uid))?.goal).toBe('strength');
+  await page.click('#start-rec-btn');
+  await finishOne(page, app);
+  await expect.poll(async () => (await weekOf(uid)).done).toEqual([0]);
+
+  const other = await secondPhone(browser, site, name);
+  await expect(other.locator('#today-mode-label')).toHaveText('Workout 2 of 3');
+  await expect(other.locator('#week-invite')).toBeHidden();
+  // A change on the new phone shows on the first one
+  await other.click('#tab-plans');
+  await planWeek(other, 'Lose weight', '2', 'Gym');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 1 of 2');
+  await other.click('#toast button');
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 2 of 3');
+  await page.click('#swap-plan-btn');
+  await page.click('#week-card [data-plan-week]');
+  await page.click('#week-stop');
+  await expect(other.locator('#today-mode-label')).toHaveText('Up next');
+  expect(await settingsOf(uid)).toMatchObject({ unit: 'lb', weeklyGoal: 3, equip: 'bw' });
+  await other.context().close();
+});
+
+test('the largest week someone can build is saved to the account', async ({ page, app }) => {
+  const uid = await app.signIn(person('bigweek'));
+  await page.evaluate(() => {
+    const items = Array.from({ length: 40 }, () => ({ id: '"'.repeat(60), sets: 20, reps: 500 }));
+    const own = Array.from({ length: 6 }, () => ({ plan: 'x'.repeat(20), name: '"'.repeat(80), equip: 'gym', items }));
+    localStorage.setItem(`kinetik.week.v1:${localStorage.getItem('kinetik.account.v1')}`, JSON.stringify({ id: 1, own, done: [0, 1, 2, 3, 4] }));
+  });
+  await page.reload();
+  // A week from before this version moves up by itself
+  await expect.poll(async () => (await weekOf(uid))?.own?.length).toBe(6);
+  await app.unit('kg');
+  await expect.poll(async () => (await settingsOf(uid)).unit).toBe('kg');
+});
+
+test('settings and week are saved again in full if the saved ones disappear', async ({ page, app }) => {
+  const uid = await app.signIn(person('gone'));
+  await planWeek(page, 'Endurance', '3', 'Gym');
+  await expect.poll(async () => (await weekOf(uid))?.goal).toBe('endurance');
+  await fetch(`http://localhost:8085/v1/projects/brilliant-text-14flp/databases/kinetik-fitness-db/documents/userSettings/${uid}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+  await expect.poll(async () => (await weekOf(uid))?.goal).toBe('endurance');
+  await app.unit('kg');
+  await expect.poll(async () => (await settingsOf(uid)).unit).toBe('kg');
+  expect(await settingsOf(uid)).toMatchObject({ weeklyGoal: 3, equip: 'gym' });
+});
+
+test('the week in the account wins over one made before signing in', async ({ page, app, browser, site }) => {
+  const name = person('wins');
+  const uid = await app.signIn(name);
+  await planWeek(page, 'Endurance', '5', 'Gym');
+  await expect.poll(async () => (await weekOf(uid))?.goal).toBe('endurance');
+  const other = await secondPhone(browser, site);
+  await planWeek(other, 'Build muscle', '2', 'Gym');
+  await other.evaluate((n) => window.__signIn(n), name);
+  await expect(other.locator('#toast')).toContainText('Showing the week saved to your account');
+  await expect(other.locator('#today-mode-label')).toHaveText('Workout 1 of 5');
+  expect((await weekOf(uid)).goal).toBe('endurance');
+  await other.context().close();
+});
+
+test('a workout finished without signal does not bring back an old week', async ({ page, app }) => {
+  const uid = await app.signIn(person('stale'));
+  await planWeek(page, 'Build muscle', '3', 'Gym');
+  await expect.poll(async () => (await weekOf(uid))?.goal).toBe('muscle');
+  const old = await phoneWeek(page);
+  // Meanwhile another phone started a new week, and this one was closed with progress not sent yet
+  const newer = { id: old.id + 5, goal: 'lose', done: [0, 1] };
+  await page.goto('about:blank');
+  await put('userSettings', { ownerId: uid, unit: 'lb', weeklyGoal: 4, equip: 'gym', week: JSON.stringify(newer) }, uid);
+  await page.goBack();
+  await page.evaluate((w) => {
+    const id = localStorage.getItem('kinetik.account.v1');
+    localStorage.setItem(`kinetik.week.v1:${id}`, JSON.stringify({ ...w, done: [0] }));
+    localStorage.setItem(`kinetik.weekPending.v1:${id}`, 'done');
+  }, old);
+  await page.reload();
+  await expect(page.locator('#today-mode-label')).toHaveText('Workout 3 of 4');
+  expect(await weekOf(uid)).toEqual(newer);
+  // A newer app's week that this one cannot read is left alone
+  await put('userSettings', { ownerId: uid, unit: 'lb', weeklyGoal: 4, equip: 'gym', week: '{"v":9}' }, uid);
+  await page.reload();
+  await expect(page.locator('#auth-btn')).toHaveText('Sign out');
+  await app.unit('kg');
+  await expect.poll(async () => (await settingsOf(uid)).unit).toBe('kg');
+  expect((await settingsOf(uid)).week).toBe('{"v":9}');
+});
+
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
   const { FOODS } = await import('../src/foods.js');
   expect(FOODS.length).toBeGreaterThan(500);
