@@ -92,9 +92,9 @@ test('two people on one phone stay separate', async ({ page, app }) => {
   await app.tab('today');
   await expect(page.locator('#strong-streak-text')).toContainText('4 Strong days');
   await page.click('#settings-btn');
-  await page.click('#settings-dialog [data-equip=db]');
+  await page.click('#settings-dialog [data-equip=bw]');
   await page.click('#settings-dialog .icon-close');
-  await expect.poll(async () => (await settingsOf(b))?.equip).toBe('db');
+  await expect.poll(async () => (await settingsOf(b))?.equip).toBe('bw');
   expect(await settingsOf(b)).toMatchObject({ unit: 'lb', calorieTarget: 2200 });
   await app.signOut();
 
@@ -130,11 +130,20 @@ test('tapping a setting before settings load keeps saved goals', async ({ page, 
   await put('userSettings', { ownerId: uid, unit: 'kg', weeklyGoal: 5, calorieTarget: 3500 }, uid);
   const other = await (await browser.newContext()).newPage();
   await other.goto(site.url);
-  await other.evaluate(async (n) => { await window.__signIn(n); document.querySelector('[data-equip=db]').click(); }, name);
-  await expect.poll(async () => (await settingsOf(uid)).equip).toBe('db');
+  await other.evaluate(async (n) => { await window.__signIn(n); document.querySelector('[data-equip=bw]').click(); }, name);
+  await expect.poll(async () => (await settingsOf(uid)).equip).toBe('bw');
   expect(await settingsOf(uid)).toMatchObject({ unit: 'kg', weeklyGoal: 5, calorieTarget: 3500 });
-  await expect(other.locator('#today-rec-list')).toContainText('kg');
+  await expect(other.locator('[data-unit=kg]')).toHaveAttribute('aria-pressed', 'true');
   await other.context().close();
+});
+
+test('someone who had saved Dumbbells now sees Gym, with the dumbbell plans in it', async ({ page, app }) => {
+  const uid = await app.signIn(person('olddb'));
+  await put('userSettings', { ownerId: uid, equip: 'db', unit: 'lb', weeklyGoal: 4 }, uid);
+  await page.reload();
+  await app.tab('plans');
+  await expect(page.locator('#panel-plans [data-equip=gym]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.plan-card', { hasText: 'Dumbbell Full Body' })).toBeVisible();
 });
 
 test('settings show at once when reopened, even without signal', async ({ page, app, context }) => {
@@ -259,9 +268,8 @@ test('choosing Bodyweight shows plans and exercises for it, everywhere and next 
   }
   await app.tab('plans');
   const cards = page.locator('.plan-card');
-  await expect(cards).toHaveCount(BUILT_IN_ROUTINES.length);
-  await page.click('#panel-plans [data-equip=db]');
-  await expect(cards).toHaveCount(BUILT_IN_ROUTINES.filter((r) => r.equip !== 'gym').length);
+  await expect(page.locator('#panel-plans [data-equip]')).toHaveText(['Gym', 'Bodyweight']);
+  await expect(cards).toHaveCount(BUILT_IN_ROUTINES.length - bodyweight.length);
   await page.click('#panel-plans [data-equip=bw]');
   await expect(cards).toHaveCount(bodyweight.length);
   await app.tab('today');

@@ -318,7 +318,7 @@ const DEFAULT_SETTINGS = { unit: 'lb', weeklyGoal: 4, equip: 'gym', calorieTarge
 const cleanSettings = (d) => ({
   unit: d?.unit === 'kg' ? 'kg' : 'lb',
   weeklyGoal: Math.round(clampNum(d?.weeklyGoal ?? NaN, 1, 7, 4)),
-  equip: ['gym', 'db', 'bw'].includes(d?.equip) ? d.equip : 'gym',
+  equip: d?.equip === 'bw' ? 'bw' : 'gym', // older versions also saved 'db'
   calorieTarget: Math.round(clampNum(d?.calorieTarget ?? NaN, 800, 10000, 2200)),
   proteinTarget: Math.round(clampNum(d?.proteinTarget ?? NaN, 20, 500, 150)),
   carbsTarget: Math.round(clampNum(d?.carbsTarget ?? NaN, 0, 1500, 220)),
@@ -779,13 +779,12 @@ function getTarget(exId, defaultReps = 8) {
   return { w, r };
 }
 
-// What the chosen equipment allows: a gym has everything, dumbbells also cover bodyweight
-const TIERS = ['bw', 'db', 'gym'];
-const canDo = (equip) => TIERS.indexOf(equip) <= TIERS.indexOf(state.equip);
+// Dumbbells count as gym, so a plan is either gym or bodyweight
+const fitsChoice = (r) => (r.equip === 'bw') === (state.equip === 'bw');
 
 function getFilteredRoutines() {
   const all = getAllRoutines();
-  const match = all.filter((r) => r.equip === state.equip);
+  const match = all.filter(fitsChoice);
   return match.length ? match : all;
 }
 
@@ -1398,13 +1397,13 @@ function renderPickerList() {
 }
 
 // Matching exercises, then the typed text itself when nothing has that name.
-// Typing searches everything. Browsing shows what the chosen equipment allows, plus the person's own.
+// Typing searches everything. Browsing with Bodyweight chosen hides what needs equipment.
 function exerciseChoices(typed, muscle = 'All') {
   const words = searchWords(typed);
   const all = getAllExercises();
   const list = all
     .filter((ex) => muscle === 'All' || ex.muscle === muscle)
-    .filter((ex) => typed || !ex.equip || canDo(ex.equip))
+    .filter((ex) => typed || state.equip !== 'bw' || !ex.equip || ex.equip === 'bw')
     .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle}`), ex])
     .filter(([rank]) => rank >= 0)
     .sort((a, b) => a[0] - b[0])
@@ -1522,7 +1521,7 @@ function renderPlans() {
 
   const all = getAllRoutines();
   const mine = { id: 'mine', name: 'My plans', about: 'Plans you made.', plans: all.filter((r) => r.isCustom) };
-  const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id && canDo(r.equip)) }))]
+  const groups = [mine, ...PLAN_GOALS.map((g) => ({ ...g, plans: all.filter((r) => !r.isCustom && r.goal === g.id && fitsChoice(r)) }))]
     .filter((g) => (state.planGoal === 'all' ? g.plans.length : g.id === state.planGoal));
 
   document.getElementById('plans-groups').innerHTML = groups.map((g) => `
