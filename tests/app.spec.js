@@ -585,7 +585,8 @@ test('every built-in exercise has a guide that stays in the picture', async ({ p
     return list.filter(([, svg]) => {
       host.innerHTML = svg;
       const box = host.querySelector('g').getBBox();
-      return /NaN|undefined/.test(svg) || box.x < 0 || box.y < -2 || box.x + box.width > 200 || box.y + box.height > 181;
+      const [left, top, width] = host.querySelector('svg').getAttribute('viewBox').split(' ').map(Number);
+      return /NaN|undefined/.test(svg) || box.x < left || box.y < top - 2 || box.x + box.width > left + width || box.y + box.height > 181;
     }).map(([name]) => name);
   }, frames);
   expect(outside).toEqual([]);
