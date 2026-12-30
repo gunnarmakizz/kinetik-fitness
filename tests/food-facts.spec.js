@@ -17,7 +17,7 @@ test('every food card is backed by the measured numbers and a source', () => {
   for (const name of names) expect(food(name), name).toBeTruthy();
   for (const key of Object.keys(HIGH)) expect(food(...key.split('|')), key).toBeTruthy();
   const cards = FOODS.map((f) => [f, foodFacts(f)]).filter(([, c]) => c);
-  expect(cards.length).toBeGreaterThan(150);
+  expect(cards.length).toBeGreaterThan(270);
   for (const [f, c] of cards) {
     const where = `${f.name}, ${f.serving}`;
     expect(c.steps.length, where).toBeGreaterThan(0);
@@ -47,6 +47,12 @@ test('the facts match what is really in the food', () => {
   expect(facts('Beef liver').watch).toContain('pregnant');
   expect(facts('Ground beef, 80% lean', '4 oz raw').watch).toContain('160°F');
   expect(facts('Chicken breast', '4 oz raw').watch).toContain('165°F');
+  // The newer foods have the same care
+  expect(facts('Basmati rice').steps.flat().join(' ')).toContain('glucose');
+  expect(facts('Filet mignon').watch).toContain('145°F');
+  expect(facts('Swiss chard').watch).toContain('blood thinner');
+  expect(facts('Chicken liver').watch).toContain('pregnant');
+  expect(facts('Snapper').watch).toContain('mercury');
   // Nothing solid to say means no card
   for (const name of ['Cola', 'Celery', 'Pepperoni pizza', 'Glazed doughnut']) expect(facts(name), name).toBeNull();
 });

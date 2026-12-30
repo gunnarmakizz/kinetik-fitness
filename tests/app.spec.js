@@ -706,15 +706,19 @@ test('a workout finished without signal does not bring back an old week', async 
 
 test('food list has sound numbers, and everyday words find it', async ({ page, app }) => {
   const { FOODS } = await import('../src/foods.js');
-  expect(FOODS.length).toBeGreaterThan(500);
+  expect(FOODS.length).toBeGreaterThan(1300);
   expect(new Set(FOODS.map((f) => `${f.name}|${f.serving}`)).size).toBe(FOODS.length);
   // Parentheses hold the serving in a logged name, and saved names stop at 80 letters
   expect(FOODS.filter((f) => /[()]/.test(f.name + f.serving) || `${f.name} (0.5 × ${f.serving})`.length > 80).map((f) => f.name)).toEqual([]);
   // Alcohol has calories of its own
-  const off = FOODS.filter((f) => !/beer|wine|vodka|hard |margarita/i.test(f.name) && Math.abs(4 * f.protein + 4 * f.carbs + 9 * f.fat - f.calories) > Math.max(25, f.calories * 0.25));
+  const off = FOODS.filter((f) => !/beer|wine|vodka|hard |alcohol/i.test(`${f.name} ${f.also}`) && Math.abs(4 * f.protein + 4 * f.carbs + 9 * f.fat - f.calories) > Math.max(25, f.calories * 0.25));
   expect(off.map((f) => f.name)).toEqual([]);
   await app.tab('food');
-  for (const [text, name] of [['rice', 'White rice'], ['mac n cheese', 'Macaroni and cheese'], ['pb&j', 'Peanut butter and jelly sandwich'], ['eggs', 'Egg'], ['ham', 'Ham, deli sliced'], ['tofu', 'Tofu, firm']]) {
+  for (const [text, name] of [['rice', 'White rice'], ['mac n cheese', 'Macaroni and cheese'], ['pb&j', 'Peanut butter and jelly sandwich'], ['eggs', 'Egg'], ['ham', 'Ham, deli sliced'], ['tofu', 'Tofu, firm'],
+    ['chicken', 'Chicken breast'], ['milk', 'Whole milk'], ['coffee', 'Coffee, black'], ['steak', 'Sirloin steak'], ['ground beef', 'Ground beef, 80% lean'],
+    ['basmati', 'Basmati rice'], ['jasmine rice', 'Jasmine rice'], ['penne', 'Pasta'], ['pot roast', 'Pot roast'], ['skyr', 'Skyr, plain'], ['seltzer water', 'Sparkling water'],
+    ['pecan pie', 'Pecan pie'], ['gouda', 'Gouda'], ['arugula', 'Arugula'], ['naan garlic', 'Garlic naan'], ['ramen bowl', 'Ramen bowl, restaurant'], ['big mac', 'Big Mac'],
+    ['tzatziki', 'Tzatziki'], ['chickpea pasta', 'Chickpea pasta'], ['pepsi', 'Cola'], ['keto bread', 'Low carb bread'], ['dolma', 'Stuffed grape leaves'], ['quest bar', 'Quest bar']]) {
     await page.fill('#meal-label', text);
     await expect(page.locator('.food-match strong').first()).toHaveText(name);
   }

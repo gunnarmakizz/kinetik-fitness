@@ -30,6 +30,36 @@ test('foods someone does not eat are recognized by name', async () => {
   ]) expect(eats(name, [id]), `${name} / ${id}`).toBe(ok);
 });
 
+test('every kind of food in the list is sorted by what someone skips', async () => {
+  const has = {
+    red: ['Filet mignon', 'Tri-tip', 'Prime rib', 'Short ribs', 'Oxtail', 'Barbacoa', 'Kielbasa', 'Big Mac', 'Whopper', 'Quarter Pounder with cheese', 'Moussaka', 'Stuffed cabbage roll', 'Stuffed grape leaves', 'Taco Bell crunchy taco', 'Reuben sandwich', 'French dip sandwich', 'Elk, ground', 'Bibimbap', 'Subway Club sub', 'Chicken fried steak'],
+    pork: ['Spam', 'Kielbasa', 'Liverwurst', 'Lard', 'Wonton soup', 'Potstickers, frozen', 'Shumai', 'Pork bao bun', 'Cuban sandwich', 'Club sandwich', 'Italian sub', 'Pozole', 'Filipino adobo, with rice', 'Italian wedding soup', 'Antipasto', 'Ramen bowl, restaurant', 'Biscuit with gravy', 'Eggs Benedict', 'Chicken cordon bleu', 'Hot and sour soup'],
+    chicken: ['Moo goo gai pan', 'Matzo ball soup', 'White chili', 'Filipino adobo, with rice', 'Bone broth', 'Club sandwich', 'Subway Club sub', 'Quail'],
+    fish: ['Flounder or sole', 'Haddock', 'Pollock', 'Perch', 'Mackerel', 'Herring, pickled', 'Sea bass', 'Grouper', 'Snapper', 'Oysters', 'Oyster sauce', 'Fried calamari', 'Squid', 'Octopus', 'Eel', 'Ceviche', 'Caviar', 'Worcestershire sauce', 'Fresh spring roll', 'Salmon nigiri', 'Anchovies, canned'],
+    dairy: ['Kefir', 'Eggnog', 'Gouda', 'Gruyere', 'Queso fresco', 'Velveeta', 'Whipped topping', 'Ghee', 'Paneer', 'Halloumi', 'Labneh', 'Skyr, plain', 'Gelato', 'Custard', 'Flan', 'Tiramisu', 'Rice pudding', 'Chocolate mousse', 'Cannoli', "M&M's", 'Twix', 'White chocolate', 'Fudge', 'Toffee', 'Ranch dressing, light', 'Hollandaise sauce', 'Tzatziki', 'Spinach and artichoke dip', 'French onion dip', 'Layered dip', 'Vodka sauce', 'Lobster bisque', 'Risotto', 'Baked ziti', 'Manicotti', 'Stuffed shells', 'Caprese salad', 'Spanakopita', 'Greek salad, no dressing', 'Reuben sandwich', 'Big Mac', 'Chile relleno', 'French onion soup', 'Potato soup', 'Macchiato, sweetened', 'Bubble tea', 'Horchata', 'White Russian', 'Chicken tikka masala sauce', 'Korma sauce', 'Brioche', 'Croissant, chocolate', 'Quest bar', 'Protein water', 'Crab rangoon', 'Tuna melt', 'Goldfish crackers', 'Italian sub', 'Banana split', 'Taco Bell soft taco', 'Protein chips', 'Keto bar', 'Caramel sauce', 'Frosting', 'Broccoli salad', 'Green bean casserole'],
+    eggs: ['Thousand Island dressing', 'Broccoli salad', 'Caesar dressing', 'Eggnog', 'Custard', 'Flan', 'Tiramisu', 'Hollandaise sauce', 'Lemon meringue pie', 'Huevos rancheros', 'Brioche', 'Challah', 'Garlic aioli', 'Angel food cake', 'Matzo ball soup', 'Chilaquiles', 'RXBAR', 'Quail egg'],
+    nuts: ['Keto bar', 'Baklava', 'Butterfinger', 'Clif bar', 'KIND bar', 'Luna bar', 'RXBAR', 'Quest bar', 'Chestnuts', 'Pesto', 'Muesli', 'Snickers bar', "Reese's Peanut Butter Cups"],
+    gluten: ['Lavash', 'Green bean casserole', 'Focaccia', 'Brioche', 'Challah', 'Croutons', 'Scone', 'Hush puppies', 'Matzo', 'Crepe, plain', 'Popover', 'Chapati or roti', 'Paratha', 'Injera', 'Croissant, chocolate', 'Wheat germ', 'Flour, all-purpose', 'Vegetable tempura', 'Gnocchi, potato', 'Cannoli', 'Baklava', 'Churro', 'Beignet', 'Apple strudel', 'Jelly doughnut', 'Eclair or cream puff', 'Vanilla wafers', 'Fig bar', 'Snickerdoodle', 'Biscotti', 'Lemon bar', 'Blondie', "S'more", 'Fruit cobbler', 'Fruit crisp', 'Tiramisu', 'Twix', 'Licorice', 'Calzone, with meat', 'Beef empanada', 'Beef chimichanga', 'Pierogi', 'Potato knish', 'Wonton soup', 'Potstickers, frozen', 'Shumai', 'Samosa', 'Baked ziti', 'Manicotti', 'Stuffed shells', 'Cheese tortellini, no sauce', 'Turkey tetrazzini', 'Chicken chow mein', 'Lo mein', 'Chicken teriyaki', 'Soy sauce', 'Hoisin sauce', 'Bruschetta', 'Spanakopita', 'Tabbouleh', 'Apple turnover', 'Sopaipilla, with honey', 'Gordita, with beef', 'Big Mac', 'Whopper', 'McChicken', 'Quarter Pounder with cheese', 'Tuna melt', 'Farro, dry', 'Muesli', 'Fettuccine alfredo', 'Chicken cordon bleu', 'Chicken parmesan', 'Veal parmesan', 'Breaded pork chop', 'KFC chicken strips', 'Chicken tenders', 'Fried chicken thigh', 'Popcorn chicken', 'Chicken fried steak', 'Fish sticks', 'Onion rings', 'Taco Bell soft taco', 'Eggs Benedict', 'Sesame chicken', 'Orange chicken', 'Matzo ball soup', 'Crab rangoon', 'Steak fajita', 'Fried catfish', 'French onion soup']
+  };
+  const free = {
+    red: ['Goat milk', 'Steak sauce', 'Turkey, dark meat', 'Whole chicken, meat only', 'Turkey hot dog, no bun', 'Meatless hot dog', 'Vegetable broth', 'Plant-based sausage'],
+    pork: ['Beef hot dog, no bun', 'Turkey hot dog, no bun', 'Meatless hot dog', 'Turkey pepperoni', 'Short ribs'],
+    chicken: ['Chicken fried steak', 'Plant-based chicken nuggets', 'Chickpea pasta'],
+    fish: ['Sushi rice', 'Vegetable sushi roll', 'Avocado sushi roll', 'Goldfish crackers', 'Oyster crackers', 'Vegetable spring roll, frozen'],
+    dairy: ['Soy yogurt', 'Coconut yogurt', 'Dairy-free cheese slice', 'Cream soda', 'Sunflower seed butter', 'Cashew milk, unsweetened', 'Coconut milk, canned', 'Chocolate almond milk', 'Apple butter'],
+    eggs: ['Vegan mayonnaise', 'Eggplant parmesan'],
+    nuts: ['Water chestnuts', 'Butternut squash soup', 'Nutritional yeast', 'Doughnut holes', 'Coconut milk, canned'],
+    gluten: ['Spaghetti squash', 'Chickpea pasta', 'Hearts of palm pasta', 'Glass noodles', 'Shirataki noodles', 'Burrito bowl, chicken with rice', 'Beef hot dog, no bun', 'Pancake syrup, sugar free', 'Almond flour', 'Coconut flour', 'Gluten-free pasta', 'Buckwheat', 'Corn tortilla', 'Basmati rice']
+  };
+  const listed = new Set(FOODS.map((f) => f.name));
+  const wrong = [];
+  for (const [lists, ok] of [[has, false], [free, true]]) for (const [id, names] of Object.entries(lists)) for (const name of names) {
+    if (!listed.has(name)) wrong.push(`${name} is not in the list`);
+    else if (eats(name, [id]) !== ok) wrong.push(`${name} / ${id}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
 test('there is always something to suggest, whatever someone skips', async () => {
   const all = SKIPS.map((s) => s.id);
   const pick = (skips, extra = {}) => afterFood({ logs: [], today: '2026-05-05', since: '2026-05-05T10:00:00Z', skips, avoid: [], calLeft: 2000, long: false, ...extra });
