@@ -13,7 +13,7 @@ Simple, fast, timer-free strength and nutrition tracker — installable as an ap
 - **Plans** — Ready-to-use training templates plus a search-based builder for your own plans.
 - **Food** — Simple daily calorie and macro tracking with search first and your usual foods one tap away.
 - **Recovery** — A body map of what you trained and when, with easy stretches Otis walks you through. Five slow breaths each, no timers.
-- **Progress** (opens from Today) — Strength trends, volume history, recent workouts, **spreadsheet export**, and account/data controls.
+- **Progress** (opens from Today) — A 4 week calendar, how far each lift has come, and recent workouts. **Spreadsheet export** and account controls are in Settings.
 - **Cloud Sync** — Google Sign-In with owner-scoped Cloud Firestore persistence (`workouts`, `routines`, `nutritionLogs`, `userSettings`).
 
 ## Install as an App

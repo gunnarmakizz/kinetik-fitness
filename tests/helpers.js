@@ -74,6 +74,7 @@ export const test = base.extend({
       tab: (id) => page.click(`#tab-${id}`),
       progress: async () => { await page.click('#tab-today'); await page.click('#week-card-today'); },
       unit: async (u) => { await page.click('#settings-btn'); await page.click(`[data-unit=${u}]`); await page.click('#settings-dialog .icon-close'); },
+      settings: () => page.click('#settings-btn'),
       // Start or extend a workout by searching
       add: async (text) => {
         if (await page.locator('#workout-active').isVisible()) await page.click('#open-exercise-picker');
@@ -82,7 +83,7 @@ export const test = base.extend({
         await page.locator('#picker-list button').first().click();
       },
       box: (field, n = 0) => page.locator(`.set-input[data-field=${field}]`).nth(n),
-      check: (n = 0) => page.locator('.check-btn').nth(n).click(),
+      check: (n = 0) => page.locator('#active-exercises-container .check-btn').nth(n).click(),
       finish: () => page.click('#finish-session-btn-end'),
       draft: () => page.evaluate(() => {
         const id = localStorage.getItem('kinetik.account.v1');

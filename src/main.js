@@ -24,6 +24,7 @@ import {
 } from './firebase.js';
 import { UNSENT_KEY, saveDoc, removeDoc, sendUnsent, watchForCrash } from './store.js';
 import { EXERCISES, EX_MAP, BONUS_REPS, MUSCLES, BUILT_IN_ROUTINES, PLAN_GOALS } from './data.js';
+import { mondayOf, liftStories, newBests } from './progress.js';
 import { makeWeek, weekDays, sortGoals, aboutMix, WEEK_DAYS } from './week.js';
 import { FOODS } from './foods.js';
 import { foodFacts, foodNamed } from './food-facts.js';
@@ -403,6 +404,7 @@ const state = {
 };
 
 let unsubs = [];
+let workoutsLoaded = false;
 
 // Weights are kept in lb. Exact quarters (such as 61.25 kg) show as typed, and the rest round to a half.
 const fmtWeight = (w) => {
@@ -570,6 +572,7 @@ function clearSyncedDraft(docs) {
 function useAccount(user) {
   const uid = user?.uid || '';
   if (uid === accountId) return;
+  workoutsLoaded = false;
   const wasGuest = !accountId;
   const guest = {
     session: wasGuest ? state.activeSession : loadActiveSession(''),
@@ -665,6 +668,7 @@ function startSync(user) {
 
   let ordered = true;
   listenTo('workouts', () => (ordered ? mine('workouts', orderBy('date', 'desc')) : mine('workouts')), (docs) => {
+    workoutsLoaded = true;
     state.workouts = docs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
     renderAll();
   }, (snap) => clearSyncedDraft(snap.docs), (err) => {
@@ -869,7 +873,7 @@ function switchTab(tabId) {
   if (tabId === 'workout') renderWorkout();
   if (tabId === 'plans') renderPlans();
   if (tabId === 'food') renderFood();
-  if (tabId === 'progress') renderProgress();
+  if (tabId === 'progress') { openLift = null; showAll = {}; renderProgress(); }
   if (tabId === 'recovery') { recoveryPart = null; renderRecovery(); }
   if (tabId === 'plusultra') renderPlusUltra();
 }
@@ -1221,6 +1225,22 @@ document.getElementById('week-stop').addEventListener('click', stopWeek);
 document.getElementById('week-own').addEventListener('click', () => { weekDlg.close(); openOwnWeek(weekPick.days); });
 
 // ============== TODAY ==============
+const nextLabel = (rec, week) => [
+  week.length ? `Workout ${rec.week + 1} of ${week.length}` : 'Up next',
+  state.feel === 'push' ? 'a little heavier today' : state.feel === 'easy' ? 'lighter today' : ''
+].filter(Boolean).join(' · ');
+// The sets, reps and weight a lift starts with today
+function todaysSets(item, rec) {
+  const { w, r } = getTarget(item.id, item.reps, rec.fit);
+  const planned = Math.max(1, Math.round(clampNum(item.sets, 1, 20, 3)));
+  return { w, r, sets: state.feel === 'easy' ? Math.max(1, planned - 1) : planned };
+}
+// Workouts since Monday, counted the same way on Today and on Progress
+const thisWeek = () => {
+  const [monday, today] = [mondayOf(dayKey()), dayKey()];
+  return state.workouts.filter((h) => dayKey(h.date) >= monday && dayKey(h.date) <= today).length;
+};
+
 function renderToday() {
   renderSettings();
   renderAfter();
@@ -1230,10 +1250,7 @@ function renderToday() {
   const rec = upNext();
   if (!rec) return;
   document.getElementById('today-rec-title').textContent = rec.name;
-  document.getElementById('today-mode-label').textContent = [
-    week.length ? `Workout ${rec.week + 1} of ${week.length}` : 'Up next',
-    state.feel === 'push' ? 'a little heavier today' : state.feel === 'easy' ? 'lighter today' : ''
-  ].filter(Boolean).join(' · ');
+  document.getElementById('today-mode-label').textContent = nextLabel(rec, week);
   const steps = document.getElementById('week-steps');
   steps.hidden = !week.length;
   steps.innerHTML = week.map((w) => `<i${state.week.done.includes(w.week) ? ' class="on"' : ''}></i>`).join('');
@@ -1245,8 +1262,7 @@ function renderToday() {
   const n = (rec.items || []).length;
   document.getElementById('today-rec-meta').textContent = `${n} ${n === 1 ? 'exercise' : 'exercises'} · ${EQUIP_LABELS[rec.equip] || 'Gym'}`;
   document.getElementById('today-rec-list').innerHTML = (rec.items || []).map((item) => {
-    const t = getTarget(item.id, item.reps, rec.fit);
-    const sets = state.feel === 'easy' ? Math.max(1, (Number(item.sets) || 1) - 1) : (Number(item.sets) || 1);
+    const { sets, ...t } = todaysSets(item, rec);
     const label = t.w > 0 ? `${fmtWeight(t.w)} ${state.unit} × ${t.r}` : `${t.r} reps`;
     return `<div><span>${esc(EX_MAP[item.id]?.name || item.id)}</span><strong class="tabular muted">${sets} × ${label}</strong></div>`;
   }).join('');
@@ -1269,10 +1285,7 @@ function renderToday() {
   updateCheckInUI();
 
   // Weekly strip
-  const now = new Date();
-  const weekStart = addDays(dayKey(now), -6);
-  const doneCount = state.workouts.filter((h) => dayKey(h.date) >= weekStart && dayKey(h.date) <= dayKey(now)).length;
-  document.getElementById('week-count-text').textContent = `${doneCount} of ${state.weeklyGoal}`;
+  document.getElementById('week-count-text').textContent = `${thisWeek()} of ${state.weeklyGoal}`;
 
   // Fuel snapshot
   const meals = state.nutritionLogs.filter((m) => m.day === dayKey());
@@ -1281,6 +1294,9 @@ function renderToday() {
   document.getElementById('today-goal-text').textContent = `of ${state.calorieTarget.toLocaleString()} calories`;
 
   document.getElementById('live-dot').hidden = !state.activeSession;
+  // Settings can change while another page is open
+  renderStart();
+  if (!document.getElementById('panel-progress').hidden) renderProgress();
 }
 
 document.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
@@ -1476,12 +1492,10 @@ function startSession(routine) {
     ...(inWeek && { week: { id: state.week.id, day: routine.week } }),
     name: String(routine.name || 'Workout').trim().slice(0, 80),
     exercises: (routine.items || []).map((item) => {
-      const t = getTarget(item.id, item.reps, routine.fit);
-      const baseCount = Math.max(1, Math.round(clampNum(item.sets, 1, 20, 3)));
-      const count = state.feel === 'easy' ? Math.max(1, baseCount - 1) : baseCount;
+      const t = todaysSets(item, routine);
       return {
         id: item.id,
-        sets: Array.from({ length: count }, () => ({ w: t.w, r: t.r, plan: t.r, done: false }))
+        sets: Array.from({ length: t.sets }, () => ({ w: t.w, r: t.r, plan: t.r, done: false }))
       };
     })
   };
@@ -1514,6 +1528,57 @@ function foldedExercise(entry, exIdx) {
   </button>`;
 }
 
+// Bell or Ace doing a lift, cropped so there is no empty space around them
+function drawFit(el, id, pos) {
+  el.innerHTML = guideSvg(id, pos, '');
+  const svg = el.querySelector('svg');
+  if (el.classList.contains('fit-small')) svg.querySelector('.g-floor')?.remove();
+  const box = svg.getBBox();
+  if (box.width) svg.setAttribute('viewBox', `${box.x - 8} ${box.y - 10} ${box.width + 16} ${box.height + 18}`);
+}
+
+// The Workout page before a workout starts: the next one, your own, or one from before
+const LIFTS_SHOWN = 8;
+function renderStart() {
+  const rec = upNext();
+  if (state.activeSession || !rec || document.getElementById('panel-workout').hidden) return;
+  const lifts = planLifts(rec);
+  const nameOf = (id) => EX_MAP[id]?.name || String(id);
+  const guides = lifts.map((it) => guideFor({ id: it.id, name: nameOf(it.id) }));
+  const shown = guides.find(Boolean);
+  const art = document.getElementById('next-art');
+  art.hidden = !shown;
+  if (shown) drawFit(art, shown, Math.min(guideEnd(shown), 0.4));
+  document.getElementById('next-label').textContent = nextLabel(rec, myWeek());
+  document.getElementById('next-title').textContent = rec.name;
+  const muscles = planMuscles(rec);
+  document.getElementById('next-about').textContent = muscles === countOf(rec) ? muscles : `${countOf(rec)} · ${muscles}`;
+  document.getElementById('next-lifts').innerHTML = lifts.slice(0, LIFTS_SHOWN).map((it, i) => {
+    const t = todaysSets(it, rec);
+    const unit = repUnit(nameOf(it.id));
+    const what = `${t.sets} ${t.sets === 1 ? 'set' : 'sets'} × ${t.r}${unit !== 'reps' || !t.w ? ` ${unit}` : ''}${t.w ? ` · ${fmtWeight(t.w)} ${state.unit}` : ''}`;
+    return `<div><span class="grow"><strong>${esc(nameOf(it.id))}</strong><span class="muted tabular">${what}</span></span>${guides[i] ? guideButton(guides[i]) : ''}</div>`;
+  }).join('');
+  const more = document.getElementById('next-more');
+  more.hidden = lifts.length <= LIFTS_SHOWN;
+  more.textContent = `See all ${countOf(rec)}`;
+
+  const again = againList(rec.name);
+  document.getElementById('again-card').hidden = !again.length;
+  document.getElementById('again-list').innerHTML = again.map((h) => `
+    <button type="button" data-again="${esc(h.docId)}"><span class="grow"><strong>${esc(h.name)}</strong><span class="muted one-line">${dayWord(h.date)} · ${esc(repeatable(h).map((x) => nameOf(x.id)).join(', '))}</span></span><span class="row-action">Repeat</span></button>`).join('');
+}
+// The last two different workouts, leaving out the one already offered above
+function againList(name) {
+  const seen = new Set();
+  return state.workouts.filter((h) => {
+    const same = repeatable(h).map((x) => x.id).join('|');
+    if (!same || h.name === name || seen.has(same)) return false;
+    seen.add(same);
+    return true;
+  }).slice(0, 2);
+}
+
 function renderWorkout() {
   const emptyEl = document.getElementById('workout-empty');
   const activeEl = document.getElementById('workout-active');
@@ -1522,10 +1587,12 @@ function renderWorkout() {
   if (!state.activeSession) {
     emptyEl.hidden = false;
     activeEl.hidden = true;
+    renderStart();
     return;
   }
   emptyEl.hidden = true;
   activeEl.hidden = false;
+  document.getElementById('next-lifts').innerHTML = '';
   document.getElementById('active-session-title').textContent = state.activeSession.name;
   updateWorkoutMetrics();
 
@@ -1590,6 +1657,12 @@ function renderWorkout() {
 
 document.getElementById('empty-start-btn').addEventListener('click', () => startSession(upNext()));
 document.getElementById('empty-plans-btn').addEventListener('click', () => switchTab('plans'));
+document.getElementById('next-more').addEventListener('click', () => openPlan(upNext()));
+document.getElementById('again-list').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-again]')?.dataset.again;
+  const workout = id && state.workouts.find((h) => h.docId === id);
+  if (workout) repeatWorkout(workout);
+});
 
 document.getElementById('active-exercises-container').addEventListener('input', (e) => {
   const inp = e.target.closest('.set-input');
@@ -1940,7 +2013,7 @@ function exerciseChoices(typed, muscle = 'All') {
   const words = searchWords(typed);
   const all = getAllExercises();
   const list = all
-    .filter((ex) => muscle === 'All' || ex.muscle === muscle)
+    .filter((ex) => muscle === 'All' || ex.muscle === muscle || (muscle === 'Legs' && partOf(ex.muscle) === 'legs'))
     .filter((ex) => typed || state.equip !== 'bw' || !ex.equip || ex.equip === 'bw')
     .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle}`), ex])
     .filter(([rank]) => rank >= 0)
@@ -1966,17 +2039,21 @@ function setPickerMuscle(muscle) {
   renderPickerList();
 }
 
-function openExercisePicker() {
+const PICKER_MUSCLES = ['All', ...MUSCLES.flatMap((m) => (m === 'Quads' ? ['Legs', m] : [m]))];
+function openExercisePicker(muscle = 'All') {
   document.getElementById('picker-title').textContent = state.activeSession ? 'Add exercise' : 'What are you doing first?';
   pickerSearch.value = '';
-  pickerMuscle = 'All';
-  document.getElementById('picker-filters').innerHTML = ['All', ...MUSCLES].map((m) => `<button type="button" data-pf="${esc(m)}" aria-pressed="${m === pickerMuscle}" class="filter-chip">${esc(m)}</button>`).join('');
+  pickerMuscle = muscle;
+  document.getElementById('picker-filters').innerHTML = PICKER_MUSCLES.map((m) => `<button type="button" data-pf="${esc(m)}" aria-pressed="${m === pickerMuscle}" class="filter-chip">${esc(m)}</button>`).join('');
   renderPickerList();
   pickerDlg.showModal();
   document.getElementById('picker-list').scrollTop = 0;
+  // A body part shows its list right away, without the keyboard on top of it
+  if (muscle !== 'All') document.querySelector('#picker-filters [aria-pressed="true"]').focus();
 }
-document.getElementById('open-exercise-picker').addEventListener('click', openExercisePicker);
-document.querySelectorAll('[data-own-workout]').forEach((b) => b.addEventListener('click', openExercisePicker));
+document.getElementById('open-exercise-picker').addEventListener('click', () => openExercisePicker());
+document.querySelectorAll('[data-own-workout]').forEach((b) => b.addEventListener('click', () => openExercisePicker()));
+document.querySelectorAll('[data-start-muscle]').forEach((b) => b.addEventListener('click', () => openExercisePicker(b.dataset.startMuscle)));
 document.getElementById('picker-filters').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pf]');
   if (!b) return;
@@ -2102,12 +2179,12 @@ function askToReplace(name, start) {
 }
 
 // A plan opens to show every lift, each with its "Show me"
+const repUnit = (name) => /\((seconds|steps)\)$/.exec(name)?.[1] || 'reps';
 const planDlg = document.getElementById('plan-dialog');
 let openedPlan = null;
 function planTarget(it, name) {
   const sets = Number(it.sets) || 0;
-  const unit = /\((seconds|steps)\)$/.exec(name)?.[1] || 'reps';
-  return `${sets} ${sets === 1 ? 'set' : 'sets'} of ${Number(it.reps) || 0} ${unit}`;
+  return `${sets} ${sets === 1 ? 'set' : 'sets'} of ${Number(it.reps) || 0} ${repUnit(name)}`;
 }
 function openPlan(r) {
   openedPlan = r;
@@ -2772,34 +2849,152 @@ function fmtMinutes(sec) {
   const part = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
   return [part(Math.floor(total / 60), 'hour'), part(total % 60, 'minute')].filter(Boolean).join(' ');
 }
-function renderProgress() {
-  const sHist = state.workouts.filter((h) => h.type === 'strength');
-  const vol = sHist
-    .filter((h) => Date.now() - new Date(h.date).getTime() <= 30 * 86400000)
-    .reduce((sum, h) => sum + (h.exercises || []).reduce((s2, e) => s2 + (e.sets || []).reduce((s3, st) => s3 + (Number(st.w) || 0) * (Number(st.r) || 0), 0), 0), 0);
-  const cardioCount = state.workouts.filter((h) => h.type === 'cardio').length;
-
-  document.getElementById('stat-total-workouts').textContent = String(state.workouts.length);
-  document.getElementById('stat-total-volume').textContent = `${Math.round(fmtWeight(vol)).toLocaleString()} ${state.unit}`;
-  document.getElementById('stat-cardio-count').textContent = String(cardioCount);
-
-  const sel = document.getElementById('chart-exercise-select');
-  const ids = Array.from(new Set(sHist.flatMap((h) => (h.exercises || []).map((e) => e.id)))).filter((id) => id !== BONUS_REPS.id);
-  const prev = sel.value;
-  sel.innerHTML = ids.length ? ids.map((id) => `<option value="${esc(id)}">${esc(EX_MAP[id]?.name || id)}</option>`).join('') : `<option value="">No lifts yet</option>`;
-  if (ids.includes(prev)) sel.value = prev;
-  drawE1RMChart(sel.value);
-
-  document.getElementById('history-list').innerHTML = state.workouts.length ? state.workouts.slice(0, 15).map((h) => {
-    const d = fmtShortDate(h.date);
-    const n = (h.exercises || []).length;
-    const summary = h.type === 'strength' ? `${n} ${n === 1 ? 'exercise' : 'exercises'}` : fmtMinutes(h.durationSec) || 'Cardio';
-    return `<button type="button" data-past="${esc(h.docId)}" class="history-row-btn">
-      <span><strong>${esc(h.name)}</strong><span class="muted tabular">${esc(d)} · ${summary}</span></span>
-      <span class="chevron" aria-hidden="true">›</span>
-    </button>`;
-  }).join('') : `<div><span class="muted">No workouts logged yet.</span></div>`;
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const LIST_START = { lifts: 3, history: 5, times: 5 };
+let showAll = {};
+let openLift = null;
+const liftName = (id) => EX_MAP[id]?.name || String(id);
+const nth = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+function dayWord(iso) {
+  const key = dayKey(iso);
+  return key === dayKey() ? 'Today' : key === addDays(dayKey(), -1) ? 'Yesterday' : fmtDay(key);
 }
+// "Up 20 lb" or "Up 3 reps". Nothing is said about a lift that went down.
+function gainText({ id, gain, best, first }) {
+  const up = gain === 'weight' ? fmtWeight(best.w) - fmtWeight(first.w) : best.r - first.r;
+  if (!gain || up <= 0) return '';
+  const unit = repUnit(liftName(id));
+  return `Up ${up.toLocaleString()} ${gain === 'weight' ? state.unit : up === 1 ? unit.slice(0, -1) : unit}`;
+}
+const topSet = ({ id, weighted, best }) => (weighted ? `${fmtWeight(best.w)} ${state.unit} × ${best.r}` : `${best.r} ${repUnit(liftName(id))}`);
+const NEW_BEST = '<span class="badge">New best</span>';
+const CHEVRON = '<span class="chevron" aria-hidden="true">›</span>';
+
+function sparkline({ shown, weighted }) {
+  const values = shown.slice(-12).map((t) => (weighted ? t.w : t.r));
+  if (values.length < 2) return '';
+  const [low, high] = [Math.min(...values), Math.max(...values)];
+  const pts = values.map((v, i) => [4 + (i * 64) / (values.length - 1), high > low ? 24 - ((v - low) / (high - low)) * 20 : 14]);
+  return `<svg class="spark" viewBox="0 0 72 28" aria-hidden="true"><path d="M${pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1].toFixed(1)}" r="3.5"/></svg>`;
+}
+
+// A list that starts short, with a button for the rest
+function shortList(key, listId, moreId, items, draw, label) {
+  const open = showAll[key];
+  document.getElementById(listId).innerHTML = (open ? items : items.slice(0, LIST_START[key])).map(draw).join('');
+  const more = document.getElementById(moreId);
+  more.hidden = items.length <= LIST_START[key];
+  more.textContent = open ? 'Show fewer' : label;
+  more.setAttribute('aria-expanded', String(Boolean(open)));
+}
+[['lifts', 'lift-more'], ['history', 'history-more'], ['times', 'lift-times-more']].forEach(([key, id]) => {
+  document.getElementById(id).addEventListener('click', () => { showAll[key] = !showAll[key]; renderProgress(); });
+});
+
+function renderProgress() {
+  if (document.getElementById('panel-progress').hidden) return;
+  const stories = liftStories(state.workouts);
+  const story = stories.find((s) => s.id === openLift);
+  if (!story) openLift = null;
+  document.getElementById('progress-all').hidden = Boolean(story);
+  document.getElementById('progress-lift').hidden = !story;
+  if (story) { renderLift(story); return; }
+
+  // Before the saved workouts arrive, someone who has some is not told they are new
+  const any = state.workouts.length > 0;
+  document.getElementById('progress-new').hidden = any || (Boolean(state.user) && !workoutsLoaded);
+  document.getElementById('progress-main').hidden = !any;
+  const coach = state.equip === 'bw' ? ['pushup', 0] : ['bench', 0.4];
+  if (!any) {
+    const next = upNext();
+    if (!document.getElementById('progress-new').hidden) drawFit(document.getElementById('progress-new-art'), ...coach);
+    document.getElementById('progress-start').textContent = state.activeSession ? 'Resume workout' : `Start ${next?.name || 'workout'}`;
+    return;
+  }
+
+  document.getElementById('progress-count').textContent = `${thisWeek()} of ${state.weeklyGoal}`;
+  drawFit(document.getElementById('progress-art'), ...(state.equip === 'bw' ? ['jumping_jack', 1] : ['db_ohp', 1]));
+  const today = dayKey();
+  const first = addDays(mondayOf(today), -21);
+  const recent = state.workouts.map((h) => dayKey(h.date)).filter((day) => day >= first && day <= today);
+  const trained = new Set(recent);
+  document.getElementById('progress-days').innerHTML = DAY_LETTERS.map((d) => `<span aria-hidden="true">${d}</span>`).join('')
+    + Array.from({ length: 28 }, (_, i) => {
+      const day = addDays(first, i);
+      const kind = [trained.has(day) && 'on', day === today && 'now', day > today && 'later'].filter(Boolean).join(' ');
+      return `<i role="listitem" data-day="${day}" class="${kind}" aria-label="${fmtDay(day)}${trained.has(day) ? ', trained' : ''}">${Number(day.slice(8))}</i>`;
+    }).join('');
+  document.getElementById('progress-month').textContent = `${nth(recent.length, 'workout')} in the last 4 weeks`;
+
+  // Lifts that went up come first, then the ones done last
+  const lifts = stories.map((s) => ({ ...s, up: gainText(s) }))
+    .sort((a, b) => Boolean(b.up) - Boolean(a.up) || String(b.times.at(-1).date).localeCompare(String(a.times.at(-1).date)) || b.times.length - a.times.length);
+  document.getElementById('lift-card').hidden = !lifts.length;
+  document.getElementById('lift-heading').textContent = lifts[0]?.up ? 'Getting stronger' : 'Your lifts';
+  shortList('lifts', 'lift-list', 'lift-more', lifts, (s) => `
+    <button type="button" data-lift="${esc(s.id)}"><span class="grow"><strong>${esc(liftName(s.id))}</strong><span class="muted tabular">${s.weighted ? `Heaviest: ${topSet(s)}` : `Most ${repUnit(liftName(s.id))}: ${s.best.r}`}</span></span><span class="lift-up">${sparkline(s)}${s.up ? `<b class="tabular">${s.up}</b>` : ''}</span>${CHEVRON}</button>`, `See all ${lifts.length} lifts`);
+
+  const bests = newBests(stories);
+  shortList('history', 'history-list', 'history-more', state.workouts, (h) => {
+    const n = (h.exercises || []).length;
+    const summary = h.type === 'strength' ? nth(n, 'exercise') : fmtMinutes(h.durationSec) || 'Cardio';
+    return `<button type="button" data-past="${esc(h.docId)}"><span class="grow"><strong>${esc(h.name)}</strong><span class="muted tabular">${dayWord(h.date)} · ${summary}</span></span>${bests.has(h.docId) ? NEW_BEST : ''}${CHEVRON}</button>`;
+  }, `See all ${state.workouts.length} workouts`);
+
+  const lifted = state.workouts.flatMap((h) => (h.type === 'strength' ? h.exercises || [] : [])).flatMap((e) => e.sets || []).reduce((sum, s) => sum + (Number(s.w) || 0) * (Number(s.r) || 0), 0);
+  const cardio = Math.round(state.workouts.reduce((sum, h) => sum + (h.type === 'cardio' ? Number(h.durationSec) || 0 : 0), 0) / 60);
+  const hours = Math.round(cardio / 6) / 10;
+  drawFacts('progress-totals', [
+    [state.workouts.length.toLocaleString(), state.workouts.length === 1 ? 'workout' : 'workouts'],
+    lifted > 0 && [`${Math.round(fmtWeight(lifted)).toLocaleString()} ${state.unit}`, 'lifted'],
+    cardio > 0 && [cardio < 60 ? nth(cardio, 'minute') : `${hours.toLocaleString()} ${hours === 1 ? 'hour' : 'hours'}`, 'of cardio']
+  ]);
+}
+function drawFacts(id, facts) {
+  document.getElementById(id).innerHTML = facts.filter(Boolean).map(([big, small]) => `<div><strong class="tabular">${big}</strong><span class="muted">${small}</span></div>`).join('');
+}
+
+function renderLift(story) {
+  const { id, weighted, best, first, times, one } = story;
+  document.getElementById('lift-title').textContent = liftName(id);
+  document.getElementById('lift-best').textContent = topSet(story);
+  const when = dayWord(best.date);
+  document.getElementById('lift-when').textContent = `Your ${weighted ? 'heaviest set' : `most ${repUnit(liftName(id))}`}, ${when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when}`;
+  drawLiftChart(story);
+  const up = gainText(story);
+  drawFacts('lift-facts', [
+    up && [up, `since ${fmtShortDate(first.date)}`],
+    [nth(times.length, 'time'), 'you did it'],
+    weighted && one > 0 && [`About ${fmtWeight(one)} ${state.unit}`, 'for one rep']
+  ]);
+  const list = [...times].reverse();
+  shortList('times', 'lift-times', 'lift-times-more', list, (t) => `
+    <div><span class="grow"><strong class="tabular">${fmtSets(t.sets)}</strong><span class="muted">${dayWord(t.date)}</span></span>${t.newBest ? NEW_BEST : ''}</div>`, `See all ${list.length} times`);
+  const guide = guideFor({ id, name: liftName(id) });
+  const box = document.getElementById('lift-guide');
+  box.hidden = !guide;
+  box.innerHTML = guide ? guideButton(guide) : '';
+}
+document.getElementById('lift-list').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-lift]')?.dataset.lift;
+  if (!id) return;
+  openLift = id;
+  showAll.times = false;
+  renderProgress();
+  window.scrollTo(0, 0);
+  document.getElementById('lift-title').focus({ preventScroll: true });
+});
+document.getElementById('lift-back').addEventListener('click', () => {
+  const id = openLift;
+  openLift = null;
+  renderProgress();
+  [...document.querySelectorAll('[data-lift]')].find((b) => b.dataset.lift === id)?.focus();
+});
+document.getElementById('progress-start').addEventListener('click', () => {
+  if (state.activeSession) switchTab('workout');
+  else startSession(upNext());
+});
+document.getElementById('progress-cardio').addEventListener('click', () => document.getElementById('open-cardio').click());
 
 // ============== RECOVERY ==============
 let recoveryPart = null;
@@ -3031,8 +3226,10 @@ document.getElementById('history-list').addEventListener('click', (e) => {
   list.scrollTop = 0;
 });
 document.getElementById('past-again').addEventListener('click', () => {
-  const h = pastWorkout;
   pastDlg.close();
+  repeatWorkout(pastWorkout);
+});
+function repeatWorkout(h) {
   beginWorkout(h.name, () => {
     state.activeSession = {
       name: h.name,
@@ -3044,33 +3241,22 @@ document.getElementById('past-again').addEventListener('click', () => {
     saveActiveSession();
     switchTab('workout');
   });
-});
+}
 document.getElementById('past-remove').addEventListener('click', () => {
   pastDlg.close();
   removeEntry('workouts', pastWorkout, 'Workout removed');
 });
 
-function drawE1RMChart(exId) {
-  const wrap = document.getElementById('e1rm-chart-wrap');
-  if (!exId) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">Log lifts to see your strength trend.</p>`; return; }
-  const pts = [];
-  const reps = [];
-  for (const h of [...state.workouts].reverse()) {
-    if (h.type !== 'strength') continue;
-    const sets = setsOf(h, exId);
-    if (!sets.length) continue;
-    const best = Math.max(...sets.map((s) => epley(s.w, s.r)));
-    if (best > 0) pts.push({ date: fmtShortDate(h.date), val: fmtWeight(best) });
-    else reps.push({ date: fmtShortDate(h.date), val: Math.max(...sets.map((s) => Number(s.r) || 0)) });
-  }
-  // Lifts done without weight show their best reps instead
-  const byReps = !pts.length && reps.length > 0;
-  if (byReps) pts.push(...reps);
-  if (!pts.length) { wrap.innerHTML = `<p class="muted" style="padding:22px 0;text-align:center">No sets yet for this lift.</p>`; return; }
+// The heaviest set each time, or the most reps for a lift without weight
+function drawLiftChart({ id, shown, weighted }) {
+  const wrap = document.getElementById('lift-chart');
+  const pts = shown.map((t) => ({ date: dayKey(t.date) === dayKey() ? 'Today' : fmtShortDate(t.date), val: weighted ? fmtWeight(t.w) : t.r }));
+  wrap.hidden = pts.length < 2;
+  if (wrap.hidden) return;
   // Draw at the real width so the newest lift always fits and labels stay readable
-  const w = Math.max(240, wrap.clientWidth || 340), h = 170, padL = 38, padR = 24, padT = 22, padB = 26;
-  const minV = Math.min(...pts.map((p) => p.val)) * 0.94, maxV = Math.max(...pts.map((p) => p.val)) * 1.04;
-  const span = Math.max(10, maxV - minV);
+  const w = Math.max(240, wrap.clientWidth || 340), h = 160, padL = 24, padR = 24, padT = 22, padB = 26;
+  const minV = Math.min(...pts.map((p) => p.val)) * 0.97, maxV = Math.max(...pts.map((p) => p.val)) * 1.02;
+  const span = Math.max(weighted ? 10 : 4, maxV - minV);
   const xStep = pts.length > 1 ? (w - padL - padR) / (pts.length - 1) : 0;
   const coords = pts.map((p, i) => ({ x: pts.length > 1 ? padL + i * xStep : w / 2, y: padT + (1 - (p.val - minV) / span) * (h - padT - padB), ...p }));
   const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
@@ -3078,18 +3264,12 @@ function drawE1RMChart(exId) {
   const labeled = (i, room) => (coords.length - 1 - i) % Math.max(1, Math.ceil(room / (xStep || room))) === 0;
   wrap.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
-      <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3 3" />
-      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="var(--border)" />
-      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(maxV)}</text>
-      <text x="${padL - 6}" y="${h - padB + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${Math.round(minV)}</text>
+      <line x1="4" y1="${h - padB}" x2="${w - 4}" y2="${h - padB}" stroke="var(--border)" />
       ${coords.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-      ${coords.map((c, i) => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" />${labeled(i, 34) ? `<text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${Math.round(c.val)}</text>` : ''}${labeled(i, 48) ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
-    </svg>${byReps ? '<p class="muted" style="text-align:center">Most reps in one set</p>' : ''}`;
+      ${coords.map((c, i) => `${xStep > 13 || i === coords.length - 1 ? `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--card)" stroke="var(--primary)" stroke-width="2.5" />` : ''}${labeled(i, 34) ? `<text x="${c.x}" y="${c.y - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${c.val}</text>` : ''}${labeled(i, 48) ? `<text x="${c.x}" y="${h - 7}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${esc(c.date)}</text>` : ''}`).join('')}
+    </svg><p class="muted">${weighted ? `Heaviest set each time, in ${state.unit === 'kg' ? 'kilograms' : 'pounds'}` : `Most ${repUnit(liftName(id))} in one set`}</p>`;
 }
-document.getElementById('chart-exercise-select').addEventListener('change', (e) => drawE1RMChart(e.target.value));
-window.addEventListener('resize', () => {
-  if (!document.getElementById('panel-progress').hidden) drawE1RMChart(document.getElementById('chart-exercise-select').value);
-});
+window.addEventListener('resize', () => { if (openLift) renderProgress(); });
 
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   if (!state.workouts.length) { showToast('No workouts to export'); return; }
@@ -3140,6 +3320,7 @@ document.getElementById('delete-account-btn').addEventListener('click', async (e
     await deleteUser(user);
     [SESSION_KEY, CHECKINS_KEY, PU_DONE_KEY, STRETCHED_KEY, SUPPLEMENTS_KEY, SKIP_FOODS_KEY, GOALS_KEY, SETTINGS_KEY, WEEK_KEY, WEEK_PENDING_KEY, UNSENT_KEY].forEach((base) => writePhone(keyFor(base, uid), null));
     useAccount(null);
+    document.getElementById('settings-dialog').close();
     switchTab('today');
     showToast('Account deleted');
     // Also erase the copy kept on this phone, then restart with an empty one

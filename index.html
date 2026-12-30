@@ -137,16 +137,36 @@
 
       <!-- WORKOUT (NO TIMERS, PURE REPS & WEIGHT) -->
       <section id="panel-workout" role="tabpanel" aria-labelledby="tab-workout" hidden class="panel animate-in">
-        <div id="workout-empty" class="card empty-card stack">
-          <img class="sunrise" src="/icon.svg" width="88" height="88" alt="" />
-          <div>
-            <h2>What are you training today?</h2>
-            <p class="muted">Search for an exercise to start, or follow a plan.</p>
+        <div id="workout-empty" class="stack">
+          <div id="next-card" class="card stack-sm">
+            <div id="next-art" class="guide-stage figure-art fit-art" aria-hidden="true"></div>
+            <div>
+              <div class="next-top">
+                <p id="next-label" class="muted"></p>
+                <button id="empty-plans-btn" type="button" class="link-btn">All plans</button>
+              </div>
+              <h2 id="next-title" class="title-lg"></h2>
+              <p id="next-about" class="muted"></p>
+            </div>
+            <button id="empty-start-btn" type="button" class="btn btn-primary full">Start workout</button>
+            <div id="next-lifts" class="item-list"></div>
+            <button id="next-more" type="button" class="btn btn-ghost full" hidden></button>
           </div>
-          <button type="button" data-own-workout class="btn search-start full">Search exercises...</button>
-          <div class="btn-row wrap center">
-            <button id="empty-start-btn" type="button" class="btn btn-ghost">Today's plan</button>
-            <button id="empty-plans-btn" type="button" class="btn btn-ghost">Browse Plans</button>
+          <div class="card stack-sm">
+            <h3>Or do your own</h3>
+            <button type="button" data-own-workout class="btn search-start full">Search exercises...</button>
+            <div class="muscle-grid">
+              <button type="button" data-start-muscle="Chest" class="btn btn-ghost">Chest</button>
+              <button type="button" data-start-muscle="Back" class="btn btn-ghost">Back</button>
+              <button type="button" data-start-muscle="Shoulders" class="btn btn-ghost">Shoulders</button>
+              <button type="button" data-start-muscle="Legs" class="btn btn-ghost">Legs</button>
+              <button type="button" data-start-muscle="Arms" class="btn btn-ghost">Arms</button>
+              <button type="button" data-start-muscle="Core" class="btn btn-ghost">Core</button>
+            </div>
+          </div>
+          <div id="again-card" class="card stack-sm" hidden>
+            <h3>Do it again</h3>
+            <div id="again-list" class="item-list"></div>
           </div>
         </div>
 
@@ -309,35 +329,69 @@
 
       <!-- PROGRESS: opens from Today -->
       <section id="panel-progress" aria-labelledby="progress-title" hidden class="panel animate-in">
-        <div class="page-head">
-          <button id="progress-back" type="button" data-goto-tab="today" class="btn btn-ghost">‹ Today</button>
-          <h2 id="progress-title" tabindex="-1">Progress</h2>
-        </div>
-        <div class="grid kpi-row">
-          <div class="card kpi"><span class="muted">Workouts</span><strong id="stat-total-workouts" class="tabular">0</strong></div>
-          <div class="card kpi"><span class="muted">Volume (30d)</span><strong id="stat-total-volume" class="tabular">0</strong></div>
-          <div class="card kpi"><span class="muted">Cardio</span><strong id="stat-cardio-count" class="tabular">0</strong></div>
-        </div>
-
-        <div class="card stack-sm">
-          <div class="row-between">
-            <h3>Strength trend (estimated one-rep max)</h3>
-            <select id="chart-exercise-select" class="select-xs" aria-label="Select exercise"></select>
+        <div id="progress-all" class="stack">
+          <div class="page-head">
+            <button id="progress-back" type="button" data-goto-tab="today" class="btn btn-ghost">‹ Today</button>
+            <h2 id="progress-title" tabindex="-1">My progress</h2>
           </div>
-          <div id="e1rm-chart-wrap" class="chart-wrap"></div>
-        </div>
 
-        <div class="card stack-sm">
-          <h3>Recent workouts</h3>
-          <div id="history-list" class="list-divide"></div>
-        </div>
-
-        <div class="card compact-card row-between">
-          <span class="muted">Your data</span>
-          <div class="btn-row">
-            <button id="export-csv-btn" type="button" class="btn btn-ghost btn-xs">Export spreadsheet</button>
-            <button id="delete-account-btn" type="button" class="btn btn-ghost btn-xs btn-danger-hover">Delete account</button>
+          <div id="progress-new" class="stack" hidden>
+            <div class="card stack-sm">
+              <div id="progress-new-art" class="guide-stage figure-art fit-art" aria-hidden="true"></div>
+              <div>
+                <h3 class="title-lg">Your progress starts here</h3>
+                <p class="muted">Finish one workout and this page fills in by itself.</p>
+              </div>
+              <button id="progress-start" type="button" class="btn btn-primary full"></button>
+              <button id="progress-cardio" type="button" class="btn btn-ghost full">+ Log cardio</button>
+            </div>
+            <div class="card item-list">
+              <div><span><strong>The days you trained</strong><span class="muted">A simple calendar of the last 4 weeks</span></span></div>
+              <div><span><strong>Your best lifts</strong><span class="muted">See each one go up over time</span></span></div>
+              <div><span><strong>Every workout you finish</strong><span class="muted">Tap one to see it or do it again</span></span></div>
+            </div>
           </div>
+
+          <div id="progress-main" class="stack" hidden>
+            <div class="card stack-sm">
+              <div class="progress-top">
+                <p><strong id="progress-count" class="big-number tabular"></strong><span class="muted">workouts this week</span></p>
+                <div id="progress-art" class="figure-art fit-art fit-small" aria-hidden="true"></div>
+              </div>
+              <div id="progress-days" class="day-grid" role="list" aria-label="The last 4 weeks"></div>
+              <p id="progress-month" class="muted"></p>
+            </div>
+            <div id="lift-card" class="card stack-sm">
+              <h3 id="lift-heading"></h3>
+              <div id="lift-list" class="item-list"></div>
+              <button id="lift-more" type="button" aria-controls="lift-list" class="btn btn-ghost full"></button>
+            </div>
+            <div class="card stack-sm">
+              <h3>Recent workouts</h3>
+              <div id="history-list" class="item-list"></div>
+              <button id="history-more" type="button" aria-controls="history-list" class="btn btn-ghost full"></button>
+            </div>
+            <div id="progress-totals" class="card compact-card fact-row"></div>
+          </div>
+        </div>
+
+        <!-- One lift, opened from the list above -->
+        <div id="progress-lift" class="stack" hidden>
+          <div class="page-head">
+            <button id="lift-back" type="button" class="btn btn-ghost">‹ Progress</button>
+            <h2 id="lift-title" tabindex="-1"></h2>
+          </div>
+          <div class="card stack-sm">
+            <p><strong id="lift-best" class="big-number tabular"></strong><span id="lift-when" class="muted"></span></p>
+            <div id="lift-chart" class="chart-wrap"></div>
+          </div>
+          <div id="lift-facts" class="card compact-card fact-row"></div>
+          <div class="card stack-sm">
+            <h3>Each time</h3>
+            <div id="lift-times" class="item-list"></div>
+            <button id="lift-times-more" type="button" aria-controls="lift-times" class="btn btn-ghost full"></button>
+          </div>
+          <div id="lift-guide"></div>
         </div>
       </section>
 
@@ -449,6 +503,13 @@
         <span id="skip-label" class="field-label">Foods I don’t eat</span>
         <div id="skip-foods" class="skip-grid" role="group" aria-labelledby="skip-label"></div>
         <span class="muted">Kinetik won’t suggest these. For allergies, always check the label.</span>
+      </div>
+      <div class="field-group">
+        <span id="data-label" class="field-label">Your data</span>
+        <div class="grid-pair" role="group" aria-labelledby="data-label">
+          <button id="export-csv-btn" type="button" class="btn btn-ghost">Export spreadsheet</button>
+          <button id="delete-account-btn" type="button" class="btn btn-ghost btn-danger-hover">Delete account</button>
+        </div>
       </div>
       <button id="install-app-btn" type="button" class="btn btn-primary full" hidden>Install Kinetik</button>
     </div>

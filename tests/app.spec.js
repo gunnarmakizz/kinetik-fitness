@@ -159,7 +159,8 @@ test('the same exercise added twice counts in full', async ({ page, app }) => {
   const uid = await app.signIn(person('twice'));
   await lift(uid, [['bench', [100, 5]], ['bench', [200, 5]]]);
   await app.progress();
-  await expect(page.locator('#e1rm-chart-wrap')).toContainText('233');
+  await page.click('[data-lift=bench]');
+  await expect(page.locator('#lift-facts')).toContainText('About 233 lb');
   await app.add('barbell bench');
   await expect(app.box('w')).toHaveValue('200');
 });
@@ -211,17 +212,16 @@ test('food takes decimals, keeps corrections and unsaved goals', async ({ page, 
 
 test('weekly count, own exercises in plans, and lifts without weight', async ({ page, app }) => {
   const uid = await app.signIn(person('week'));
-  const early = daysAgo(6);
-  early.setHours(0, 5, 0, 0);
-  await lift(uid, [['Sled push', [0, 20]]], early);
-  await lift(uid, [['bench', [100, 5]]], daysAgo(7));
+  // The week starts on Monday, so Sunday belongs to the week before
+  const monday = daysAgo((new Date().getDay() + 6) % 7);
+  monday.setHours(0, 5, 0, 0);
+  await lift(uid, [['Sled push', [0, 20]]], monday);
+  await lift(uid, [['bench', [100, 5]]], new Date(monday.getTime() - 600000));
   await put('routines', { ownerId: uid, name: 'Mine', equip: 'gym', items: [{ id: 'Sled push', sets: 3, reps: 8 }] });
   await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
   await expect(page.locator('#today-rec-list')).toContainText('Sled push');
   await app.progress();
-  await page.selectOption('#chart-exercise-select', 'Sled push');
-  await expect(page.locator('#e1rm-chart-wrap')).toContainText('Most reps in one set');
-  await expect(page.locator('#e1rm-chart-wrap')).toContainText('20');
+  await expect(page.locator('[data-lift="Sled push"]')).toContainText('Most reps: 20');
 });
 
 test('changing the weekly goal does not rewrite a streak', async ({ page, site }) => {
@@ -495,7 +495,7 @@ test('not now puts the invitation away, and a guest week moves to the account', 
 
 test('my week keeps the reps of the goal and fits the weight to them', async ({ page, app }) => {
   const uid = await app.signIn(person('fitreps'));
-  await lift(uid, [['bench', [100, 12]], ['row', [100, 5]]]);
+  await lift(uid, [['bench', [100, 12]], ['row', [100, 5]]], new Date());
   await expect(page.locator('#week-count-text')).toHaveText('1 of 4');
   await planWeek(page, 'Get stronger', '4', 'Gym');
   const bench = page.locator('#today-rec-list > div', { hasText: 'Barbell Bench Press' });
@@ -747,7 +747,8 @@ test('the spreadsheet uses the local day', async ({ browser, site }) => {
   const uid = await page.evaluate((n) => window.__signIn(n), person('csv'));
   await lift(uid, [['bench', [100, 5]]], new Date('2026-12-28T01:30:00Z'));
   await page.click('#week-card-today');
-  await expect(page.locator('#stat-total-workouts')).toHaveText('1');
+  await expect(page.locator('[data-past]')).toHaveCount(1);
+  await page.click('#settings-btn');
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-csv-btn')]);
   const { readFileSync } = await import('node:fs');
   expect(readFileSync(await file.path(), 'utf8')).toContain('2026-12-27 20:30,Earlier,strength,Barbell Bench Press,100,5');
@@ -774,7 +775,8 @@ test('deleting an account with an old sign-in asks Google first', async ({ page,
     };
   });
   await app.progress();
-  await expect(page.locator('#stat-total-workouts')).toHaveText('1');
+  await expect(page.locator('[data-past]')).toHaveCount(1);
+  await app.settings();
   const press = async () => { await page.click('#delete-account-btn'); await page.click('#delete-account-btn'); };
   // Stand in for the phone's Google account picker: first left open, then answered
   await page.evaluate(() => { window.Capacitor = { Plugins: { GoogleSignIn: { signIn: () => new Promise(() => {}) } } }; });
@@ -799,7 +801,8 @@ test('deleting an account', async ({ page, app, context }) => {
   await app.tab('today');
   await page.click('[data-feel=push]');
   await app.progress();
-  await expect(page.locator('#stat-total-workouts')).toHaveText('1');
+  await expect(page.locator('[data-past]')).toHaveCount(1);
+  await app.settings();
   const press = async () => { await page.click('#delete-account-btn'); await page.click('#delete-account-btn'); };
 
   // Offline, and with a sign-in Google considers too old: nothing may be lost
@@ -1018,6 +1021,7 @@ test('cardio logs with a time, without one, and can be undone', async ({ page, a
   await page.locator('[data-past]').first().click();
   await expect(page.locator('#past-date')).toContainText('· 1 hour 1 minute');
   await page.keyboard.press('Escape');
+  await app.settings();
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export-csv-btn')]);
   const { readFileSync } = await import('node:fs');
   const csv = readFileSync(await file.path(), 'utf8');
@@ -1224,7 +1228,9 @@ for (const width of [320, 360, 390, 430]) {
   test(`every screen fits at ${width}px`, async ({ page, app }) => {
     await page.setViewportSize({ width, height: 740 });
     const uid = await app.signIn(person('fit'));
-    await lift(uid, [['bench', [185, 8], [185, 7]], ['db_ohp', [40, 10]]]);
+    await lift(uid, [['bench', [185, 8], [185, 7]], ['db_ohp', [40, 10]]], new Date());
+    await lift(uid, [['bench', [165, 8]], ['row', [135, 8]], ['curl', [30, 8]], ['squat', [225, 5]], ['db_ohp', [35, 10]]], daysAgo(20));
+    await put('workouts', { ownerId: uid, name: 'Run', date: daysAgo(20).toISOString(), durationSec: 5400, type: 'cardio', exercises: [] });
     await put('routines', { ownerId: uid, name: 'My long upper body plan', equip: 'db', items: [{ id: 'db_ohp', sets: 3, reps: 8 }, { id: 'pullup', sets: 3, reps: 8 }] });
     await put('nutritionLogs', { ownerId: uid, day: daysAgo(0).toLocaleDateString('en-CA'), label: 'Ground beef, 90% lean (4 oz cooked)', calories: 2450, protein: 30, carbs: 100, fat: 11, createdAt: daysAgo(0).toISOString() });
     const check = async (name) => {
@@ -1265,14 +1271,16 @@ for (const width of [320, 360, 390, 430]) {
     await expect(page.locator('#cal-headline')).toHaveText('250 calories over');
     await page.fill('#meal-label', 'beef'); await check('food search');
     await page.locator('.food-match').first().click(); await check('food serving');
-    await app.progress(); await check('progress');
+    await app.progress(); await check('progress'); await page.click('#lift-more'); await check('every lift');
+    await page.click('[data-lift=db_ohp]'); await check('one lift');
+    await app.tab('workout'); await check('before a workout'); await page.click('[data-start-muscle=Legs]'); await check('leg exercises'); await close();
     await app.tab('recovery'); await check('recovery');
     await page.click('#stretch-more'); await check('every stretch');
     await page.click('[data-part=legs]'); await check('recovery legs');
     await page.click('#stretch-more'); await check('every leg stretch');
     await page.click('#stretch-start'); await check('stretch'); await page.click('#stretch-done'); await check('the other side'); await close();
     await app.progress();
-    await page.click('[data-past]'); await check('past workout');
+    await page.locator('[data-past]').first().click(); await check('past workout');
     await page.click('#past-again');
     await app.check(0); await app.check(1);
     await expect(page.locator('.ex-fold')).toHaveCount(1);
