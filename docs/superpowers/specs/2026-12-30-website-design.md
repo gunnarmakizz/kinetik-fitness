@@ -16,4 +16,6 @@ Approved in conversation (Design D, second version).
 Headings from Design A, characters from Design C: hero with all four characters, workout log (Bell), Show me (Ace doing a squat, with a pause button), plans (Ace), food and supplements (Sprout), recovery (Otis), free with no ads, install steps, footer. Night Pine colors, gold only for the secret, Gabarito typeface served from the site itself.
 
 ## Before launch
-Contact email, install steps tried on a real iPhone, an expert look at the health facts and exercises, a check that the name "Kinetik" is free to use, and a free web address.
+Contact email, install steps tried on a real iPhone, an expert look at the health facts and exercises, and a check that the name "Kinetik" is free to use.
+
+Address: `kinetik.web.app` (Firebase Hosting site `kinetik`), chosen by the owner. It still has to be reserved.

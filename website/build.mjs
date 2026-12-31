@@ -1,5 +1,5 @@
 // Makes the website in website/dist. It only reads the app's files, so the art and counts always match the app.
-// Run: node website/build.mjs   (set SITE_URL=https://... once the address is known, for link previews)
+// Run: node website/build.mjs
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { drawFigure, guideSvg, drawGuide } from '../src/guide.js';
@@ -12,7 +12,7 @@ const here = import.meta.dirname;
 const out = path.join(here, 'dist');
 const APP = 'https://kinetik-app.cloud.run';
 const APK = 'https://github.com/gunnarmakizz/kinetik-fitness/releases/download/latest/Kinetik.apk';
-const SITE = (process.env.SITE_URL || '').replace(/\/$/, '');
+const SITE = 'https://kinetik.web.app';
 // Set this before launch and a Contact link appears in the footer
 const CONTACT_EMAIL = '';
 const TITLE = 'Kinetik: a simple workout log';
@@ -50,11 +50,11 @@ const html = `<!doctype html>
 <meta name="theme-color" content="#afccb2">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${TITLE}">
-<meta property="og:description" content="${ABOUT}">${SITE ? `
+<meta property="og:description" content="${ABOUT}">
 <meta property="og:url" content="${SITE}/">
 <meta property="og:image" content="${SITE}/images/share.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="${SITE}/">` : ''}
+<link rel="canonical" href="${SITE}/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>

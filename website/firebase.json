@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "kinetik",
     "public": "dist",
     "headers": [
       { "source": "**", "headers": [
