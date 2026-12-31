@@ -2,13 +2,14 @@
 // Run: node website/build.mjs
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { drawFigure, guideSvg, drawGuide } from '../src/guide.js';
 import { sproutSvg } from '../src/crew.js';
 import { EXERCISES, BUILT_IN_ROUTINES } from '../src/data.js';
 import { FOODS } from '../src/foods.js';
 import { SUPPLEMENTS } from '../src/supplements.js';
 
-const here = import.meta.dirname;
+const here = fileURLToPath(new URL('.', import.meta.url));
 const out = path.join(here, 'dist');
 const APP = 'https://kinetik-app.cloud.run';
 const APK = 'https://github.com/gunnarmakizz/kinetik-fitness/releases/download/latest/Kinetik.apk';
