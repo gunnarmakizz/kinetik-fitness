@@ -2511,7 +2511,10 @@ let pickedFood = null;
 const foodFields = { calories: 'meal-cal', protein: 'meal-p', carbs: 'meal-c', fat: 'meal-f' };
 
 function findFoods(text) {
-  const words = searchWords(text);
+  const typed = searchWords(text);
+  // "Coffee with milk" and "steak and rice" find the same foods as "coffee milk" and "steak rice"
+  const kept = typed.filter((w) => !['with', 'and'].includes(w));
+  const words = kept.length ? kept : typed;
   if (words.join('').length < 2) return [];
   const mine = new Map();
   [...state.nutritionLogs]

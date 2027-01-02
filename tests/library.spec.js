@@ -41,3 +41,23 @@ test('everyday dishes, takeout and drinks are in the food search', async ({ page
   expect(missed).toEqual([]);
   expect(FOODS.length).toBeGreaterThan(1450);
 });
+
+test('simple things people mix at home are in the food search, with each kind of milk', async ({ page, app }) => {
+  await app.tab('food');
+  const names = page.locator('#food-matches strong');
+  const missed = [];
+  const finds = {
+    'protein shake': 'Protein shake, with whole milk',
+    'protein shake with whole milk': 'Protein shake, with whole milk', 'whey and 2% milk': 'Protein shake, with 2% milk', 'protein shake skim': 'Protein shake, with skim milk',
+    'protein shake almond milk': 'Protein shake, with almond milk', 'protein shake oat milk': 'Protein shake, with oat milk', 'protein shake soy milk': 'Protein shake, with soy milk',
+    'protein shake lactose free': 'Protein shake, with lactose-free milk', 'protein shake water': 'Protein shake, with water',
+    'oatmeal with whole milk': 'Oatmeal, made with whole milk', 'coffee with cream': 'Coffee, with half and half', 'cereal with milk': 'Oat ring cereal, with whole milk',
+    'steak and rice': 'Steak and rice', 'chicken rice and broccoli': 'Chicken, rice and broccoli', 'toast with jam': 'Toast with jam', 'apple with peanut butter': 'Apple with peanut butter'
+  };
+  for (const [typed, name] of Object.entries(finds)) {
+    await page.fill('#meal-label', typed);
+    const first = await names.first().textContent({ timeout: 1000 }).catch(() => 'nothing');
+    if (first !== name) missed.push(`${typed}: ${first}`);
+  }
+  expect(missed).toEqual([]);
+});
