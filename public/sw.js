@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetik-shell-v43';
+const CACHE_NAME = 'kinetik-shell-v44';
 // The build fills this in with its JS and CSS files (see vite.config.js)
 const BUILD_FILES = [];
 const APP_SHELL = [

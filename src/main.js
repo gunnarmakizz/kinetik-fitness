@@ -2007,6 +2007,9 @@ function renderPickerList() {
   document.getElementById('picker-list').innerHTML = exerciseChoices(typed, pickerMuscle);
 }
 
+// Typing what you hold finds the exercise, even when its name leaves that out
+const GEAR_WORDS = { db: 'dumbbells dbs', gym: 'gym ', bw: 'bodyweight' };
+
 // Matching exercises, then the typed text itself when nothing has that name.
 // Typing searches everything. Browsing with Bodyweight chosen hides what needs equipment.
 function exerciseChoices(typed, muscle = 'All') {
@@ -2015,7 +2018,7 @@ function exerciseChoices(typed, muscle = 'All') {
   const list = all
     .filter((ex) => muscle === 'All' || ex.muscle === muscle || (muscle === 'Legs' && partOf(ex.muscle) === 'legs'))
     .filter((ex) => typed || state.equip !== 'bw' || !ex.equip || ex.equip === 'bw')
-    .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle}`), ex])
+    .map((ex) => [searchRank(words, `${ex.name} ${ex.also || ''} ${ex.muscle} ${GEAR_WORDS[ex.equip] || ''}${ex.barbell ? 'barbell' : ''}`), ex])
     .filter(([rank]) => rank >= 0)
     .sort((a, b) => a[0] - b[0])
     .map(([, ex]) => ex);
